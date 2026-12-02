@@ -71,6 +71,23 @@ test(
         source: 'test',
       };
       assert.equal((await upsertLeaderboardRecord(env, record)).updated, true);
+      for (const [index, name] of ['DuckFromHell', 'KINGODOGO', '20darkking'].entries()) {
+        await upsertLeaderboardRecord(env, {
+          ...record,
+          playerUUID: `00000000-0000-0000-0000-00000000000${index + 2}`,
+          playerNickname: name,
+          setsUnlocked: 100,
+        });
+      }
+      const competitivePage = await getLeaderboardPage(env);
+      assert.equal(competitivePage.total, 1);
+      assert.equal(competitivePage.players[0].rank, 1);
+      assert.equal(competitivePage.players[0].playerNickname, 'TestPlayer');
+      assert.equal(await getLeaderboardPlacement(env, { playerNickname: '20darkking' }), null);
+      database.exec(
+        "DELETE FROM leaderboard_players WHERE player_name IN ('DuckFromHell', 'KINGODOGO', '20darkking')"
+      );
+
       database.exec("UPDATE leaderboard_players SET updated_at = 'old'");
       assert.deepEqual(await upsertLeaderboardRecord(env, { ...record, source: 'profile' }), {
         updated: false,

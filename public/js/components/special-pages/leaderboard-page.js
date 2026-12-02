@@ -1,3 +1,4 @@
+import { renderLegendsMemorial } from '../legends-memorial.js';
 import { apiRequest, normalizeStreamer } from '../../features/companion-admin.js';
 import { clearLeaderboardCache, fetchLeaderboardPage } from '../../features/leaderboard.js';
 
@@ -453,6 +454,7 @@ export async function renderLeaderboardPage(
         <p class="leaderboard-page__lead" data-leaderboard-description>${adminMode ? 'Monitor automation and manage companion leaderboard data.' : ''}</p>
         <p class="leaderboard-page__updated" data-leaderboard-updated hidden></p>
       </header>
+      ${adminMode ? '' : renderLegendsMemorial(proxiedImageUrl)}
       <div class="leaderboard-page__tabs" role="tablist" aria-label="Leaderboard type" data-admin-content${adminMode ? ' hidden' : ''}>
         ${Object.entries(METRICS)
           .map(
