@@ -464,3 +464,108 @@
     position: static;
   }
 }
+
+/* A compact place of honour, sharing the dashboard's ranking-card styling. */
+.legends-memorial {
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin: 1.4rem 0 0;
+  padding: 0 0 1.1rem;
+  border-bottom: 1px solid #ee9b3430;
+  text-align: left;
+}
+.legends-memorial__heading {
+  margin-bottom: 0.8rem;
+}
+.legends-memorial__heading h2 {
+  margin: 0;
+  color: #ff9a36;
+  font-size: clamp(1.25rem, 3vw, 1.85rem);
+  font-weight: 750;
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+  text-shadow: 0 0 22px #ff9a3618;
+}
+.legends-memorial__dedication {
+  margin: 0.2rem 0 0;
+  color: #d7b48b;
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+.legends-memorial__players {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.3rem;
+}
+.legends-memorial__player {
+  display: grid;
+  grid-template-columns: auto 28px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  min-height: 74px;
+  padding: 0.8rem 0.65rem;
+  border: 1px solid #49515a;
+  border-bottom: 4px solid #9a601d;
+  border-radius: 0.9rem;
+  color: var(--text-primary);
+  background:
+    radial-gradient(ellipse at 10% 100%, #ed9d3010, transparent 75%),
+    linear-gradient(135deg, #292f37, #10161e);
+  text-decoration: none;
+  transition:
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+.legends-memorial__player:hover {
+  border-color: #d39a52;
+  color: var(--text-primary);
+  box-shadow: 0 0 18px #ee9b3414;
+}
+.legends-memorial__player:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.legends-memorial__portrait {
+  flex: 0 0 28px;
+  border-radius: 7px;
+  image-rendering: pixelated;
+}
+.legends-memorial__player strong {
+  min-width: 0;
+  color: var(--text-primary, #f3f5f7);
+  overflow-wrap: anywhere;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.legends-memorial__unlock {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding: 0.3rem 0.4rem;
+  border-radius: 3px;
+  background: #10161e;
+  color: #edbc7e;
+  font-size: 0.7rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.legends-memorial__heart {
+  display: block;
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
+@media (max-width: 720px) {
+  .legends-memorial__players {
+    grid-template-columns: 1fr;
+    gap: 0.65rem;
+  }
+  .legends-memorial__player {
+    min-height: 62px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .legends-memorial__player {
+    transition: none;
+  }
+}

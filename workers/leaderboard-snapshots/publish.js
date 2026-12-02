@@ -1,3 +1,4 @@
+import { isLegend } from '../../public/js/data/legends.js';
 import {
   SNAPSHOT_MANIFEST_KEY,
   SNAPSHOT_DATA_PREFIX,
@@ -83,7 +84,7 @@ export function buildSnapshot(unlockRows, companionRows, revision, now = new Dat
   const prefix = `${SNAPSHOT_DATA_PREFIX}${now.toISOString().replaceAll(':', '-')}-${crypto.randomUUID()}/`;
   const boards = new Map();
   const unlocks = unlockRows
-    .filter((row) => row.sets_unlocked > 0)
+    .filter((row) => row.sets_unlocked > 0 && !isLegend(row.player_name))
     .map((row) => ({
       playerUUID: row.player_uuid,
       playerNickname: row.player_name,
@@ -195,7 +196,7 @@ export function buildSnapshot(unlockRows, companionRows, revision, now = new Dat
     statsKey: `${prefix}streamer-stats.json`,
     statsVersion: 4,
     profileVersion: 1,
-    unlockEligibilityVersion: 2,
+    unlockEligibilityVersion: 3,
   };
   const objects = [{ key: manifest.searchKey, data: buildSearchIndex(unlockRows, companionRows) }];
   objects.push({
@@ -283,7 +284,7 @@ export async function publishSnapshots(env) {
     previous.statsKey &&
     previous.statsVersion === 4 &&
     previous.profileVersion === 1 &&
-    previous.unlockEligibilityVersion === 2 &&
+    previous.unlockEligibilityVersion === 3 &&
     previous.boards?.combinedLevel &&
     previous.revision === current.revision
   ) {

@@ -36,6 +36,10 @@ const TWITCH_USERNAME_REGEX = /^[A-Za-z0-9_]{1,25}$/;
 const ISKALL_TIER_ORDER = ['Iron', 'Gold', 'Diamond', 'Iskallium Diamond', 'Emerald'];
 const ALL_SET_KEYS = Object.freeze(Object.keys(setArtCatalog));
 const PROFILE_OVERRIDES = {
+  '20darkking': {
+    rewardKeys: [],
+    priorityKeys: ['dylan_vip'],
+  },
   duckfromhell: {
     rewardKeys: ['duckfromhell_tribute_1', 'duckfromhell_tribute_2'],
     priorityKeys: ['duckfromhell_tribute_1', 'duckfromhell_tribute_2', 'dylan_vip'],
@@ -132,7 +136,7 @@ async function handleRequest({ request, env, waitUntil }, measure) {
       rewards: {},
       sets: requestedProfileOverride
         ? prioritizeSets(
-            ['dylan_vip', ...requestedProfileOverride.rewardKeys],
+            mergeUniqueSets(ALL_SET_KEYS, requestedProfileOverride.rewardKeys),
             requestedProfileOverride.priorityKeys
           )
         : ['dylan_vip'],

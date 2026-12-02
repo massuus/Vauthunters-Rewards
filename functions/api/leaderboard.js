@@ -25,7 +25,7 @@ function getDefaultCache() {
 
 function buildCacheRequest(url, params, metric) {
   const cacheUrl = new URL('/api/leaderboard', url.origin);
-  cacheUrl.searchParams.set('v', '4');
+  cacheUrl.searchParams.set('v', '5');
   cacheUrl.searchParams.set('metric', metric);
   cacheUrl.searchParams.set('limit', params.limit);
   cacheUrl.searchParams.set('offset', params.offset);

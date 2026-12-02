@@ -531,3 +531,28 @@ test('profile shards match legacy board lookups for identities, ranks, and missi
   );
   assert.ok(reads <= 4, `Three identifiers require at most four R2 reads, got ${reads}`);
 });
+
+test('memorial legends are separate from competitive unlock snapshots and ranks', async () => {
+  const names = ['DuckFromHell', 'KINGODOGO', '20darkking', 'ActivePlayer'];
+  const snapshot = buildSnapshot(
+    names.map((name, index) => ({
+      player_uuid: `memorial-${index}`,
+      player_name: name,
+      sets_unlocked: index < 3 ? 100 : 10,
+    })),
+    [],
+    8
+  );
+  const bucket = await seedBucket(snapshot);
+  const page = await getSnapshotLeaderboardPage(
+    { LEADERBOARD_SNAPSHOTS: bucket },
+    { limit: 10 },
+    'setsUnlocked',
+    'https://memorial.test'
+  );
+  assert.equal(page.total, 1);
+  assert.deepEqual(
+    page.players.map((player) => [player.playerNickname, player.rank]),
+    [['ActivePlayer', 1]]
+  );
+});

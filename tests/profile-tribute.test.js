@@ -47,6 +47,7 @@ test('matches the tribute profile username case-insensitively', () => {
   assert.equal(isTributeProfile('duckfromhell'), true);
   assert.equal(isTributeProfile('DuckFromHell'), true);
   assert.equal(isTributeProfile('kingodogo'), true);
+  assert.equal(isTributeProfile('20DarkKing'), true);
   assert.equal(isTributeProfile('someone-else'), false);
 });
 
@@ -108,3 +109,15 @@ test('merges the full catalog and both custom tribute rewards', () => {
     'new_reward',
   ]);
 });
+
+for (const name of ['duckfromhell', 'KingOdogO', '20darkking']) {
+  test(`${name} unlocks the complete catalog in preview mode`, async () => {
+    const response = await onRequest({
+      request: new Request(`https://example.test/api/profile?username=${name}&mock=1`),
+      env: {},
+    });
+    assert.equal(response.status, 200);
+    const profile = await response.json();
+    for (const key of Object.keys(catalog)) assert.ok(profile.sets.includes(key), key);
+  });
+}

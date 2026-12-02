@@ -1,3 +1,4 @@
+import { isLegend } from '../public/js/data/legends.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -12,6 +13,8 @@ const source = (
 function fixture({ home = true } = {}) {
   const classes = new Set(['hidden']);
   const context = vm.createContext({
+    renderLegendsMemorial: () => '<section>Memorial</section>',
+    isLegend,
     showHomeDashboard() {},
     hideHomeDashboard() {},
     usernameInput: { value: home ? '' : 'Alice' },
@@ -185,4 +188,29 @@ test('startup lets a preset route own its recent-section rendering', async () =>
   context.getUsernameFromQuery = () => '';
   await context.initializeApp();
   assert.equal(recents, 1);
+});
+
+test('home unlock rankings exclude memorial members even from older cached results', async () => {
+  const { context } = fixture();
+  context.fetchLeaderboardPage = async () => ({
+    players: [
+      ...['DuckFromHell', 'KINGODOGO', '20darkking'].map((playerNickname) => ({
+        playerNickname,
+        setsUnlocked: 100,
+        seasonLevel: 10,
+      })),
+      ...Array.from({ length: 5 }, (_, index) => ({
+        playerNickname: `Active${index}`,
+        setsUnlocked: 60 - index,
+        seasonLevel: 10,
+        rank: index + 4,
+      })),
+    ],
+  });
+  const html = await context.renderHomeLeaderboardSection();
+  const unlocks = html.split('<div class="home-rankings">')[1].split('</section>')[0];
+  assert.doesNotMatch(unlocks, /DuckFromHell|KINGODOGO|20darkking/);
+  assert.equal((unlocks.match(/home-ranking__row"/g) || []).length, 5);
+  assert.match(unlocks, /#1<\/span>/);
+  assert.match(unlocks, /Active4/);
 });

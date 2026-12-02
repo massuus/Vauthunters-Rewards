@@ -1,3 +1,5 @@
+import { isLegend } from '../data/legends.js';
+import { renderLegendsMemorial } from './legends-memorial.js';
 // Recent users section rendering and handling
 
 import { loadTemplate, renderTemplate } from '../loaders/template-loader.js';
@@ -26,7 +28,10 @@ export function cancelRecentSectionRender() {
   hideHomeDashboard();
   // Home rankings must leave with the dashboard layout, before a lookup waits
   // for its profile response or the compact recent-search template.
-  if (recentContainer?.querySelector?.('.home-rankings')) {
+  if (
+    recentContainer?.querySelector?.('.home-rankings') ||
+    recentContainer?.querySelector?.('.legends-memorial')
+  ) {
     recentContainer.innerHTML = '';
     recentContainer.classList.add('hidden');
   }
@@ -68,7 +73,7 @@ export async function renderRecentSection({ signal } = {}) {
     bindRecentHandlers();
   };
   // Commit the home wrapper and its layout together; rankings can arrive later.
-  commit('', shouldShowHomeBlocks);
+  commit(shouldShowHomeBlocks ? renderLegendsMemorial(proxiedImageUrl) : '', shouldShowHomeBlocks);
   if (shouldShowHomeBlocks) {
     const leaderboardSection = await leaderboardPromise;
     if (!isCurrent()) return;
@@ -102,15 +107,24 @@ async function renderHomeLeaderboardSection() {
   ];
   const results = await Promise.allSettled(
     boards.map((board) =>
-      fetchLeaderboardPage({ metric: board.metric, limit: HOME_LEADERBOARD_LIMIT })
+      fetchLeaderboardPage({
+        metric: board.metric,
+        limit: HOME_LEADERBOARD_LIMIT + (board.metric === 'setsUnlocked' ? 3 : 0),
+      })
     )
   );
-  return `<div class="home-rankings">${boards
+  return `${renderLegendsMemorial(proxiedImageUrl)}<div class="home-rankings">${boards
     .map((board, index) => {
       const result = results[index];
-      const players = result.status === 'fulfilled' ? result.value.players : [];
+      const players = (result.status === 'fulfilled' ? result.value.players : [])
+        .filter((player) => board.metric !== 'setsUnlocked' || !isLegend(player.playerNickname))
+        .slice(0, HOME_LEADERBOARD_LIMIT);
       const rows = players
         .map((player) => {
+          const rank =
+            board.metric === 'setsUnlocked'
+              ? players.findIndex((entry) => entry.setsUnlocked === player.setsUnlocked) + 1
+              : player.rank;
           const name = escapeHtml(player.playerNickname);
           const identity = escapeHtml(
             player.twitchName ? `twitch:${player.twitchName}` : player.playerNickname
@@ -122,7 +136,7 @@ async function renderHomeLeaderboardSection() {
             board.metric === 'setsUnlocked'
               ? `${player.setsUnlocked} sets`
               : `${player.seasonLevel.toLocaleString()} levels`;
-          return `<button class="recent-item home-ranking__row" type="button" data-name="${identity}" title="Open ${name}"><span class="home-ranking__rank">#${player.rank}</span><img src="${avatar}" alt="" width="32" height="32" loading="lazy"><span class="home-ranking__player"><span class="home-ranking__name">${name}</span><strong>${score}</strong></span></button>`;
+          return `<button class="recent-item home-ranking__row" type="button" data-name="${identity}" title="Open ${name}"><span class="home-ranking__rank">#${rank}</span><img src="${avatar}" alt="" width="32" height="32" loading="lazy"><span class="home-ranking__player"><span class="home-ranking__name">${name}</span><strong>${score}</strong></span></button>`;
         })
         .join('');
       const actionLink = board.metric === 'combinedLevel' ? '?stats' : board.link;

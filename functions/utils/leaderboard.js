@@ -1,3 +1,4 @@
+import { LEGENDS } from '../../public/js/data/legends.js';
 import { fetchRewards, normalizeSetKey } from '../services/rewards.js';
 import { fetchVaultHuntersTiers, fetchIskall85TierList } from '../services/patreon-tiers.js';
 import { isDeveloper } from './developers.js';
@@ -10,6 +11,8 @@ import {
   getRewardsAuthHeaders,
 } from './config.js';
 
+// Static, source-controlled names only; never interpolate request input into SQL.
+const LEGEND_NAMES_SQL = LEGENDS.map((name) => `'${name.toLowerCase()}'`).join(', ');
 const DEFAULT_PAGE_LIMIT = 10;
 const MAX_PAGE_LIMIT = 50;
 const DEFAULT_SYNC_LIMIT = 100;
@@ -230,7 +233,7 @@ export async function getLeaderboardPlacement(env, { playerUUID, playerNickname 
         WITH target AS (
           SELECT player_uuid, player_name, sets_unlocked
           FROM leaderboard_players
-          WHERE sets_unlocked > 0
+          WHERE sets_unlocked > 0 AND LOWER(player_name) NOT IN (${LEGEND_NAMES_SQL})
             AND (player_uuid = ?1 OR LOWER(player_name) = LOWER(?2))
           LIMIT 1
         )
@@ -241,7 +244,7 @@ export async function getLeaderboardPlacement(env, { playerUUID, playerNickname 
           1 + (
             SELECT COUNT(1)
             FROM leaderboard_players AS higher
-            WHERE higher.sets_unlocked > target.sets_unlocked
+            WHERE LOWER(higher.player_name) NOT IN (${LEGEND_NAMES_SQL}) AND higher.sets_unlocked > target.sets_unlocked
           ) AS rank
         FROM target
       `
@@ -362,7 +365,9 @@ export async function searchKnownPlayers(env, query) {
 export async function getLeaderboardTotal(env) {
   await ensureLeaderboardSchema(env);
   return getLeaderboardDb(env)
-    .prepare(`SELECT COUNT(1) AS total FROM leaderboard_players WHERE sets_unlocked > 0`)
+    .prepare(
+      `SELECT COUNT(1) AS total FROM leaderboard_players WHERE sets_unlocked > 0 AND LOWER(player_name) NOT IN (${LEGEND_NAMES_SQL})`
+    )
     .first();
 }
 
@@ -399,10 +404,10 @@ export async function getLeaderboardPage(
             1 + (
               SELECT COUNT(1)
               FROM leaderboard_players AS higher
-              WHERE higher.sets_unlocked > target.sets_unlocked
+              WHERE LOWER(higher.player_name) NOT IN (${LEGEND_NAMES_SQL}) AND higher.sets_unlocked > target.sets_unlocked
             ) AS rank
           FROM leaderboard_players AS target
-          WHERE target.sets_unlocked > 0
+          WHERE target.sets_unlocked > 0 AND LOWER(target.player_name) NOT IN (${LEGEND_NAMES_SQL})
             AND (target.player_uuid = ?1 OR LOWER(target.player_name) = LOWER(?2))
           LIMIT 1
         `
@@ -427,7 +432,7 @@ export async function getLeaderboardPage(
         `
           WITH page AS MATERIALIZED (
             SELECT * FROM leaderboard_players
-            WHERE sets_unlocked > 0
+            WHERE sets_unlocked > 0 AND LOWER(player_name) NOT IN (${LEGEND_NAMES_SQL})
             ORDER BY sets_unlocked DESC, updated_at DESC,
               player_name COLLATE NOCASE ASC, player_uuid ASC
             LIMIT ?1 OFFSET ?2
@@ -436,7 +441,7 @@ export async function getLeaderboardPage(
             CASE WHEN player.sets_unlocked = (SELECT MAX(sets_unlocked) FROM page)
               THEN 1 + (
                 SELECT COUNT(1) FROM leaderboard_players AS higher
-                WHERE higher.sets_unlocked > (SELECT MAX(sets_unlocked) FROM page)
+                WHERE LOWER(higher.player_name) NOT IN (${LEGEND_NAMES_SQL}) AND higher.sets_unlocked > (SELECT MAX(sets_unlocked) FROM page)
               )
               ELSE ?2 + RANK() OVER (ORDER BY player.sets_unlocked DESC)
             END AS rank
