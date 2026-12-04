@@ -20,11 +20,18 @@ import { showHomeDashboard, hideHomeDashboard } from './home-dashboard.js';
 const HOME_LEADERBOARD_LIMIT = 5;
 let renderGeneration = 0;
 let recentItemsObserver = null;
+let recentItemsFrame = null;
+
+function disconnectRecentItems() {
+  recentItemsObserver?.disconnect();
+  recentItemsObserver = null;
+  if (recentItemsFrame !== null) cancelAnimationFrame(recentItemsFrame);
+  recentItemsFrame = null;
+}
 
 export function cancelRecentSectionRender() {
   renderGeneration += 1;
-  recentItemsObserver?.disconnect();
-  recentItemsObserver = null;
+  disconnectRecentItems();
   hideHomeDashboard();
   // Home rankings must leave with the dashboard layout, before a lookup waits
   // for its profile response or the compact recent-search template.
@@ -150,9 +157,9 @@ async function renderHomeLeaderboardSection() {
  */
 function bindRecentHandlers() {
   if (!recentContainer) return;
+  disconnectRecentItems();
   const recentGrid = recentContainer.querySelector('.recent-grid');
   if (recentGrid) {
-    recentItemsObserver?.disconnect();
     const fitRecentItems = () => {
       const items = Array.from(recentGrid.querySelectorAll('button.recent-item[data-name]'));
       const widths = items.map((item) => {
@@ -171,7 +178,14 @@ function bindRecentHandlers() {
     };
     fitRecentItems();
     if (typeof ResizeObserver !== 'undefined') {
-      recentItemsObserver = new ResizeObserver(fitRecentItems);
+      recentItemsObserver = new ResizeObserver(() => {
+        // Hiding chips changes the observed layout. Write outside observer delivery.
+        if (recentItemsFrame !== null) return;
+        recentItemsFrame = requestAnimationFrame(() => {
+          recentItemsFrame = null;
+          fitRecentItems();
+        });
+      });
       recentItemsObserver.observe(recentGrid);
     }
   }

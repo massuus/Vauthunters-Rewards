@@ -119,7 +119,15 @@ test('recent search chips that do not fit are hidden and restored when space ret
     querySelectorAll: () => items,
   };
   let resize;
+  let nextFrame;
   const context = vm.createContext({
+    requestAnimationFrame(callback) {
+      nextFrame = callback;
+      return 1;
+    },
+    cancelAnimationFrame() {
+      nextFrame = null;
+    },
     recentContainer: {
       querySelector: () => grid,
       querySelectorAll: () => items,
@@ -144,8 +152,17 @@ test('recent search chips that do not fit are hidden and restored when space ret
   resize();
   assert.deepEqual(
     items.map((item) => item.hidden),
+    [false, true, true],
+    'observer delivery does not mutate layout'
+  );
+  nextFrame();
+  assert.deepEqual(
+    items.map((item) => item.hidden),
     [false, false, false]
   );
+  resize();
+  context.bindRecentHandlers();
+  assert.equal(nextFrame, null, 'rebinding cancels pending work on the old grid');
 });
 
 test('startup lets a preset route own its recent-section rendering', async () => {

@@ -1887,7 +1887,8 @@ img[src$='/spring-boots.png'] {
     border-radius: 14px;
     background: #151a20;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
-    overflow: hidden;
+    /* Suggestions extend below the form and must remain visible on mobile. */
+    overflow: visible;
   }
 
   .search__form .search__field input[type='text'],

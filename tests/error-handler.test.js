@@ -66,3 +66,16 @@ test('application runtime and resource failures still show feedback', () => {
   app.emit({ target: { tagName: 'SCRIPT', src: 'https://example.com/js/core/app.js' } }, true);
   assert.match(app.feedback.textContent, /Failed to load application resources/);
 });
+
+test('deferred resize notifications preserve search feedback', () => {
+  const app = setup();
+  app.feedback.textContent = 'Searching for Alice';
+  app.emit({
+    message: 'ResizeObserver loop completed with undelivered notifications.',
+    filename: '',
+    error: undefined,
+  });
+  assert.equal(app.feedback.hidden, true);
+  assert.equal(app.feedback.textContent, 'Searching for Alice');
+  assert.equal(app.logs.length, 1, 'notification remains available for diagnosis');
+});

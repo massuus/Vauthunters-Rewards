@@ -42,6 +42,16 @@ export function initializeErrorHandlers() {
     });
 
     if (isOptionalAnalytics(event.filename)) return;
+    // The browser defers these resize notifications to a later frame; search
+    // has not failed and its feedback should stay intact.
+    if (
+      !event.error &&
+      !event.filename &&
+      /^(?:ResizeObserver loop completed with undelivered notifications\.|ResizeObserver loop limit exceeded)$/.test(
+        event.message || ''
+      )
+    )
+      return;
     // Cross-origin scripts without CORS expose only "Script error." on iOS.
     // Keep logging these opaque reports; they do not identify an app failure.
     if (!event.error && !event.filename && /^Script error\.?$/i.test(event.message || '')) return;
