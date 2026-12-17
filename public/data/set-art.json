@@ -771,5 +771,14 @@
     "descriptionObtained": "You unlocked Celebrate Piggy Stash by redeeming CELEBRATE-PIGGY.",
     "descriptionLocked": "Redeem CELEBRATE-PIGGY to unlock Celebrate Piggy Stash. Available until 29 November 2026.",
     "category": "Server Event"
+  },
+  "christmas_2026_iskallium_beard": {
+    "label": "Christmas 2026 Iskallium Beard",
+    "image": "/img/iskall-beard.png",
+    "alt": "Christmas 2026 Iskallium Beard icon",
+    "obtainable": true,
+    "descriptionObtained": "You unlocked the Christmas 2026 Iskallium Beard by redeeming iskall85-avpn.",
+    "descriptionLocked": "Redeem iskall85-avpn to unlock the Christmas 2026 Iskallium Beard. Available until 24 December 2026.",
+    "category": "Christmas 2026"
   }
 }

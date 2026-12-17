@@ -165,20 +165,10 @@ test('recent search chips that do not fit are hidden and restored when space ret
   assert.equal(nextFrame, null, 'rebinding cancels pending work on the old grid');
 });
 
-test('startup lets a preset route own its recent-section rendering', async () => {
-  let recents = 0;
-  let submissions = 0;
+test('startup restores the current location through the navigation handler', async () => {
+  let restorations = 0;
   const context = vm.createContext({
     navigator: {},
-    usernameInput: {},
-    document: {
-      getElementById: () => ({
-        dispatchEvent() {
-          submissions += 1;
-        },
-      }),
-    },
-    Event,
     initializeErrorHandlers() {},
     initRewardModelPreviews() {},
     initSeasonalThemes() {},
@@ -189,9 +179,8 @@ test('startup lets a preset route own its recent-section rendering', async () =>
     initSupportPopup() {},
     initPressFeedback() {},
     preloadTemplates: async () => {},
-    getUsernameFromQuery: () => 'leaderboard',
-    renderRecentSection: async () => {
-      recents += 1;
+    restoreLocation: async () => {
+      restorations += 1;
     },
   });
   const app = await readFile(new URL('../public/js/core/app.js', import.meta.url), 'utf8');
@@ -200,11 +189,7 @@ test('startup lets a preset route own its recent-section rendering', async () =>
     context
   );
   await context.initializeApp();
-  assert.equal(submissions, 1);
-  assert.equal(recents, 0);
-  context.getUsernameFromQuery = () => '';
-  await context.initializeApp();
-  assert.equal(recents, 1);
+  assert.equal(restorations, 1);
 });
 
 test('home unlock rankings exclude memorial members even from older cached results', async () => {

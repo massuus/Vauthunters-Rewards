@@ -4,10 +4,7 @@
 import { logger } from './logger.js';
 import { initializeErrorHandlers } from './error-handler.js';
 import { preloadTemplates } from '../loaders/template-loader.js';
-import { usernameInput } from '../utils/dom-utils.js';
-import { initializeSearch } from '../handlers/search-handler.js';
-import { renderRecentSection } from '../components/recent-section.js';
-import { getUsernameFromQuery } from '../features/url-state.js';
+import { initializeSearch, restoreLocation } from '../handlers/search-handler.js';
 import { initPWAInstall } from '../features/pwa-install.js';
 import { initSupportPopup } from '../components/support-popup.js';
 import { initPressFeedback } from '../features/press-feedback.js';
@@ -49,17 +46,7 @@ async function initializeApp() {
   // Mirror pressed-state feedback on touch devices for styled buttons and links
   initPressFeedback();
 
-  // Check for preset username from URL
-  const presetUsername = getUsernameFromQuery();
-  if (presetUsername) {
-    usernameInput.value = presetUsername;
-    // Dispatch form submit to trigger search
-    const form = document.getElementById('search-form');
-    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-  } else {
-    // A profile render owns its recents; special pages may intentionally hide them.
-    await renderRecentSection();
-  }
+  await restoreLocation();
 }
 
 // Register Service Worker for offline caching (images cache-first)

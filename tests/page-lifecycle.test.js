@@ -80,11 +80,14 @@ test('home navigation and a new search stop reward-card image timers', async () 
   };
   const context = vm.createContext({
     AbortController,
+    beginNavigation() {},
+    finishNavigation() {},
     navigator: { maxTouchPoints: 0 },
     window: {
       location: { pathname: '/' },
       matchMedia: () => ({ matches: false }),
       scrollTo() {},
+      addEventListener() {},
       setInterval(callback) {
         const id = ++timerId;
         timers.set(id, callback);
@@ -143,5 +146,5 @@ test('home navigation and a new search stop reward-card image timers', async () 
   context.usernameInput.value = 'Bob';
   await context.submitSearch();
   assert.equal(timers.size, 0);
-  assert.equal(recentRenders, 2, 'Recent searches render on special pages too');
+  assert.equal(recentRenders, 3, 'Recent searches render before and after special pages');
 });

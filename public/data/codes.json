@@ -1,5 +1,15 @@
 [
   {
+    "id": "christmas_2026_iskallium_beard",
+    "name": "Christmas 2026 Iskallium Beard",
+    "description": "Unlock the Christmas 2026 Iskallium Beard. Available for seven days, until 24 December 2026.",
+    "vodUrl": "https://www.twitch.tv/videos/2961187911",
+    "code": "iskall85-avpn",
+    "images": ["/img/iskall-beard.png"],
+    "expires": "24-12-2026",
+    "updatedAt": "2026-12-17T00:00:00Z"
+  },
+  {
     "id": "celebrate_piggy_stash",
     "name": "Celebrate Piggy Stash",
     "description": "Unlock Celebrate Piggy Stash. Available for seven days, until 29 November 2026.",

@@ -4,7 +4,7 @@ import { getSetArtStore } from '../features/set-art.js';
 import { resultContainer, usernameInput, form } from '../utils/dom-utils.js';
 import { copyShareLink } from '../utils/clipboard-utils.js';
 import { updateShareFeedback } from '../features/ui-feedback.js';
-import { syncActiveNavigation } from './navigation.js';
+import { beginNavigation, writeQueryString } from '../features/url-state.js';
 
 let setCardCycleTimers = [];
 
@@ -38,8 +38,8 @@ export function bindLeaderboardLevelHandlers() {
           metric,
           streamer: streamer.toLowerCase(),
         });
-        window.history.replaceState({}, '', `${window.location.pathname}?${params.toString()}`);
-        syncActiveNavigation();
+        beginNavigation();
+        writeQueryString(params.toString());
       }
 
       usernameInput.value = `leaderboard:${playerName}`;

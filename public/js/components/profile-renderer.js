@@ -39,7 +39,7 @@ import {
   bindLeaderboardLevelHandlers,
 } from './profile-interactions.js';
 import { clearLeaderboardCache } from '../features/leaderboard.js';
-import { syncActiveNavigation } from './navigation.js';
+import { writeQueryString } from '../features/url-state.js';
 import { renderRecentSection } from './recent-section.js';
 import { showSupportPopupForProfile } from './support-popup.js';
 
@@ -213,12 +213,7 @@ export async function renderProfile(
   resultContainer.classList.remove('hidden');
   showSupportPopupForProfile(data);
 
-  window.history.replaceState(
-    {},
-    '',
-    `${window.location.pathname}?user=${encodeURIComponent(searchName)}`
-  );
-  syncActiveNavigation();
+  writeQueryString(`user=${encodeURIComponent(searchName)}`);
 
   // Server membership is optional enrichment, never a prerequisite to show a player.
   // Keep this exact node so a late response cannot modify a newer search.

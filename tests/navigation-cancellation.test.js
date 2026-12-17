@@ -18,6 +18,9 @@ test('blank input validation preserves the active request and its ownership', as
   const input = { value: 'Alice' };
   const context = vm.createContext({
     AbortController,
+    beginNavigation() {},
+    finishNavigation() {},
+    renderRecentSection: async () => {},
     usernameInput: input,
     clearFeedback() {},
     teardownSetCardHandlers() {},
@@ -98,6 +101,9 @@ test(
     const input = { value: 'Alice' };
     const context = vm.createContext({
       AbortController,
+      beginNavigation() {},
+      finishNavigation() {},
+      renderRecentSection: async () => {},
       usernameInput: input,
       resultContainer: result,
       clearFeedback() {},
@@ -172,4 +178,59 @@ test('cancelled special-page dispatch cannot update loading, feedback or scroll'
   rejectPage(new Error('Old page request failed'));
   assert.equal(await pending, true);
   assert.deepEqual(loading, [true]);
+});
+
+test('Back and Forward restore routes and home while cancelling the previous request', async () => {
+  let popstate;
+  let query = 'leaderboard';
+  let signal;
+  let home = 0;
+  const restored = [];
+  const context = vm.createContext({
+    AbortController,
+    beginNavigation(options) {
+      restored.push(options?.restore);
+    },
+    finishNavigation() {},
+    getUsernameFromQuery: () => query,
+    usernameInput: { value: '' },
+    document: { querySelector: () => null },
+    window: {
+      addEventListener(_type, callback) {
+        popstate = callback;
+      },
+      scrollTo() {},
+    },
+    form: { addEventListener() {} },
+    clearFeedback() {},
+    clearResult() {
+      home += 1;
+    },
+    setLoadingState() {},
+    teardownLivePage() {},
+    teardownLeaderboardPage() {},
+    teardownSetCardHandlers() {},
+    cancelRecentSectionRender() {},
+    renderRecentSection: async () => {},
+    handleSpecialPageSearch: async (_query, options) => {
+      signal = options.signal;
+      return true;
+    },
+  });
+  vm.runInContext(await moduleSource('handlers/search-handler.js'), context);
+  context.initializeSearch();
+  await popstate();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(context.usernameInput.value, 'leaderboard');
+  const previous = signal;
+  query = '';
+  await popstate();
+  assert.equal(previous.aborted, true);
+  assert.equal(home, 1);
+  assert.equal(context.usernameInput.value, '');
+  query = 'stats';
+  await popstate();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(context.usernameInput.value, 'stats');
+  assert.deepEqual(restored, [true, true, true]);
 });

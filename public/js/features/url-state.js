@@ -71,16 +71,33 @@ export function getShareUrl(username) {
   return `${window.location.origin}${path}?${encodeURIComponent(username)}`;
 }
 
-/**
- * Update the query string with the given username
- */
-export function updateQueryString(username) {
-  const path = window.location.pathname === '/' ? '' : window.location.pathname;
-  if (!username) {
-    window.history.replaceState({}, '', path || '/');
-    syncActiveNavigation();
-    return;
+// A restored view may normalize its URL while rendering. Keep the visited URL
+// intact, including leaderboard and stats filters, until a new navigation starts.
+let restoringHistory = false;
+let navigationId = 0;
+
+export function beginNavigation({ restore = false } = {}) {
+  restoringHistory = restore;
+  return ++navigationId;
+}
+
+export function finishNavigation(id) {
+  if (id === navigationId) restoringHistory = false;
+}
+
+/** Write a raw query, creating one entry per distinct destination. */
+export function writeQueryString(query, { replace = false } = {}) {
+  if (!restoringHistory) {
+    const destination = `${window.location.pathname}${query ? `?${query}` : ''}`;
+    const current = `${window.location.pathname}${window.location.search}${window.location.hash || ''}`;
+    if (destination !== current) {
+      window.history[replace ? 'replaceState' : 'pushState']({}, '', destination);
+    }
   }
-  window.history.replaceState({}, '', `${path}?${encodeURIComponent(username)}`);
   syncActiveNavigation();
+}
+
+/** Update the query string with a username or a simple route. */
+export function updateQueryString(username) {
+  writeQueryString(username ? encodeURIComponent(username) : '');
 }

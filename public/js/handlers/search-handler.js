@@ -1,3 +1,4 @@
+import { beginNavigation, finishNavigation, getUsernameFromQuery } from '../features/url-state.js';
 // Search form handling and API interaction
 
 import { loadTemplate } from '../loaders/template-loader.js';
@@ -46,20 +47,11 @@ export function initializeSearch() {
     // Admin has its own pathname; retain the native link there.
     if (window.location.pathname !== '/') return;
     event.preventDefault();
-    currentRequestController?.abort();
-    cancelRecentSectionRender();
-    teardownLivePage();
-    teardownLeaderboardPage();
-    teardownSetCardHandlers();
-    usernameInput.value = '';
-    clearFeedback();
-    clearResult();
-    setLoadingState(false);
-    document.querySelector('.site-nav__menu')?.classList.remove('site-nav__menu--open');
-    document.querySelector('.site-nav__toggle')?.setAttribute('aria-expanded', 'false');
-    document.querySelector('.site-nav__toggle')?.setAttribute('aria-label', 'Open navigation menu');
-    window.scrollTo({ top: 0, behavior: 'auto' });
-    void renderRecentSection().catch(() => {});
+    beginNavigation();
+    showHome();
+  });
+  window.addEventListener('popstate', () => {
+    void restoreLocation();
   });
   form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -67,10 +59,39 @@ export function initializeSearch() {
   });
 }
 
+export async function restoreLocation() {
+  const username = getUsernameFromQuery();
+  if (username) {
+    usernameInput.value = username;
+    await submitSearch({ restore: true });
+  } else {
+    const navigation = beginNavigation({ restore: true });
+    showHome();
+    finishNavigation(navigation);
+  }
+}
+
+function showHome() {
+  currentRequestController?.abort();
+  cancelRecentSectionRender();
+  teardownLivePage();
+  teardownLeaderboardPage();
+  teardownSetCardHandlers();
+  usernameInput.value = '';
+  clearFeedback();
+  clearResult();
+  setLoadingState(false);
+  document.querySelector('.site-nav__menu')?.classList.remove('site-nav__menu--open');
+  document.querySelector('.site-nav__toggle')?.setAttribute('aria-expanded', 'false');
+  document.querySelector('.site-nav__toggle')?.setAttribute('aria-label', 'Open navigation menu');
+  window.scrollTo({ top: 0, behavior: 'auto' });
+  void renderRecentSection().catch(() => {});
+}
+
 /**
  * Submit a search for a player
  */
-async function submitSearch() {
+async function submitSearch({ restore = false } = {}) {
   const username = usernameInput.value.trim();
 
   clearFeedback();
@@ -80,6 +101,15 @@ async function submitSearch() {
     return;
   }
 
+  const navigation = beginNavigation({ restore });
+  try {
+    await performSearch(username);
+  } finally {
+    finishNavigation(navigation);
+  }
+}
+
+async function performSearch(username) {
   // Cancel any in-flight request to avoid stale renders
   if (currentRequestController) {
     currentRequestController.abort();

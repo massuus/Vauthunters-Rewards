@@ -45,22 +45,13 @@ import {
   teardownLeaderboardPage,
 } from '../components/special-pages.js';
 import { escapeHtml, formatLabel } from '../features/reward-utils.js';
-import { syncActiveNavigation } from '../components/navigation.js';
+import { writeQueryString } from '../features/url-state.js';
 import {
   fetchOfficialServers,
   getCachedOfficialServers,
   getVisibleServers,
   findServerByQuery,
 } from '../features/official-servers.js';
-
-function writeQueryString(qs) {
-  if (!qs) {
-    window.history.replaceState({}, '', window.location.pathname);
-  } else {
-    window.history.replaceState({}, '', `${window.location.pathname}?${qs}`);
-  }
-  syncActiveNavigation();
-}
 
 function scrollResultsIntoView() {
   resultContainer.scrollIntoView({ behavior: 'smooth', block: 'start' });
