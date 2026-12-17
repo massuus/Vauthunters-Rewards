@@ -39,6 +39,38 @@
   font-size: 0.9rem;
 }
 
+.footer__attribution {
+  max-width: 38rem;
+  margin: 0 0 1rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 0.5rem;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.footer__attribution-label {
+  margin: 0 0 0.35rem;
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.footer__attribution-text {
+  margin: 0;
+  color: var(--text-primary);
+  line-height: 1.6;
+}
+
+.footer .footer__attribution a {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
 .footer__links {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
