@@ -1,5 +1,14 @@
 [
   {
+    "id": "christmas_2026_oblivion_saber",
+    "name": "Christmas 2026 Oblivion Saber",
+    "description": "Unlock the Christmas 2026 Oblivion Saber. Available for seven days, until 25 December 2026.",
+    "code": "HOY_82-QHPW",
+    "images": ["/img/oblivion-saber.png"],
+    "expires": "25-12-2026",
+    "updatedAt": "2026-12-18T00:00:00Z"
+  },
+  {
     "id": "christmas_2026_iskallium_beard",
     "name": "Christmas 2026 Iskallium Beard",
     "description": "Unlock the Christmas 2026 Iskallium Beard. Available for seven days, until 24 December 2026.",

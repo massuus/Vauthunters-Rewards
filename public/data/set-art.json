@@ -780,5 +780,14 @@
     "descriptionObtained": "You unlocked the Christmas 2026 Iskallium Beard by redeeming iskall85-avpn.",
     "descriptionLocked": "Redeem iskall85-avpn to unlock the Christmas 2026 Iskallium Beard. Available until 24 December 2026.",
     "category": "Christmas 2026"
+  },
+  "christmas_2026_oblivion_saber": {
+    "label": "Christmas 2026 Oblivion Saber",
+    "image": "/img/oblivion-saber.png",
+    "alt": "Christmas 2026 Oblivion Saber icon",
+    "obtainable": true,
+    "descriptionObtained": "You unlocked the Christmas 2026 Oblivion Saber by redeeming HOY_82-QHPW.",
+    "descriptionLocked": "Redeem HOY_82-QHPW to unlock the Christmas 2026 Oblivion Saber. Available until 25 December 2026.",
+    "category": "Christmas 2026"
   }
 }
