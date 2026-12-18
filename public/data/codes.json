@@ -3,6 +3,7 @@
     "id": "christmas_2026_phoenix_pet",
     "name": "Christmas 2026 Phoenix Pet",
     "description": "Unlock the Christmas 2026 Phoenix Pet (Dragon variant). Available for seven days, until 25 December 2026.",
+    "vodUrl": "",
     "code": "MayaIcefire-B6C8",
     "images": ["/img/Phoenix.gif"],
     "expires": "25-12-2026",

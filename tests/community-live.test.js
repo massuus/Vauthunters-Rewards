@@ -4,7 +4,50 @@ import {
   addLinkedMinecraftAccounts,
   addProfileImages,
   communityStreamRows,
+  discoverStreams,
 } from '../functions/api/community-live.js';
+
+test('discovery reaches a small channel on page 18 and bounds pagination at 20 pages', async (t) => {
+  let pages = 0;
+  t.mock.method(globalThis, 'fetch', async (input) => {
+    const url = new URL(input);
+    if (url.hostname === 'id.twitch.tv') return Response.json({ access_token: 'test-token' });
+    if (url.pathname === '/helix/games') return Response.json({ data: [{ id: '27471' }] });
+    if (url.pathname === '/helix/users') return Response.json({ data: [] });
+    assert.equal(url.pathname, '/helix/streams');
+    assert.equal(url.searchParams.get('game_id'), '27471');
+    assert.equal(url.searchParams.get('first'), '100');
+    assert.equal(url.searchParams.get('after'), pages ? `page-${pages}` : null);
+    pages += 1;
+    return Response.json({
+      data: pages >= 18 ? [{ user_login: 'sdatag', title: 'Vault Hunters', tags: [] }] : [],
+      pagination: { cursor: `page-${pages}` },
+    });
+  });
+  const rows = await discoverStreams({ TWITCH_CLIENT_ID: 'test', TWITCH_CLIENT_SECRET: 'test' });
+  assert.equal(pages, 20);
+  assert.deepEqual(
+    rows.map((row) => row.login),
+    ['sdatag']
+  );
+});
+
+test('discovery stops when Twitch has no more pages', async (t) => {
+  let pages = 0;
+  t.mock.method(globalThis, 'fetch', async (input) => {
+    const url = new URL(input);
+    if (url.hostname === 'id.twitch.tv') return Response.json({ access_token: 'test-token' });
+    if (url.pathname === '/helix/games') return Response.json({ data: [{ id: '27471' }] });
+    assert.equal(url.pathname, '/helix/streams');
+    pages += 1;
+    return Response.json({ data: [], pagination: {} });
+  });
+  assert.deepEqual(
+    await discoverStreams({ TWITCH_CLIENT_ID: 'test', TWITCH_CLIENT_SECRET: 'test' }),
+    []
+  );
+  assert.equal(pages, 1);
+});
 
 test('community discovery accepts Vault Hunters tags and titles while excluding official channels', () => {
   const rows = communityStreamRows([

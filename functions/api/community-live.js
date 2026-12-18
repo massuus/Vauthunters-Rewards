@@ -15,6 +15,8 @@ const OFFICIAL_LOGINS = new Set([
 const COMMUNITY_TAGS = new Set(['vaulthunters', 'vaulthunter', 'vh', 'vh3', 'vh4', 'vh5']);
 const COMMUNITY_TITLE = /\bvault\s*hunters?\b|\bvh(?:3|4|5)\b/i;
 const CACHE_SECONDS = 300;
+// Reach smaller channels while bounding Twitch requests on each cache miss.
+const MAX_DISCOVERY_PAGES = 20;
 const LINK_CHECK_CONCURRENCY = 4;
 
 function normalizedTag(value) {
@@ -114,7 +116,7 @@ async function twitchJson(url, options, message) {
   return response.json();
 }
 
-async function discoverStreams(env, discoveredLogins = []) {
+export async function discoverStreams(env, discoveredLogins = []) {
   if (!env.TWITCH_CLIENT_ID || !env.TWITCH_CLIENT_SECRET) {
     throw new Error('Twitch is not configured.');
   }
@@ -144,7 +146,7 @@ async function discoverStreams(env, discoveredLogins = []) {
 
   const rows = [];
   let cursor = '';
-  for (let page = 0; page < 2; page += 1) {
+  for (let page = 0; page < MAX_DISCOVERY_PAGES; page += 1) {
     const url = new URL('https://api.twitch.tv/helix/streams');
     url.searchParams.set('game_id', gameId);
     url.searchParams.set('first', '100');
@@ -179,7 +181,7 @@ function responseFor(streamers) {
 export async function onRequest(context) {
   const { request, env } = context;
   if (request.method !== 'GET') return methodNotAllowed('GET');
-  const cacheKey = new Request(new URL('/api/community-live?v=3', request.url));
+  const cacheKey = new Request(new URL('/api/community-live?v=4', request.url));
   try {
     const cached = await caches.default.match(cacheKey);
     if (cached) return cached;
