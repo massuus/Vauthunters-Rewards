@@ -16,7 +16,7 @@ export function renderHomeCodeReward(code) {
     .join('');
   const streamUrl = code.vodUrl || code.streamUrl;
   const safeStream = /^https?:\/\//i.test(streamUrl || '') ? streamUrl : '';
-  return `<article class="home-code-reward"><div class="home-reward"><div class="home-code-reward__images">${artwork}</div><span><strong>${escapeHtml(code.name || 'Reward code')}</strong>${code.expires ? `<small>Claimable until ${escapeHtml(code.expires)}</small>` : ''}</span></div><div class="home-code-reward__actions">${safeStream ? `<a class="home-button" href="${escapeHtml(safeStream)}" target="_blank" rel="noopener">Go to stream</a>` : ''}<button class="home-button" type="button" data-home-reveal-code="${escapeHtml(code.code)}" aria-expanded="false">Show code</button></div><code class="home-code-reward__code" data-home-code-value hidden aria-live="polite"></code></article>`;
+  return `<article class="home-code-reward"><div class="home-reward"><div class="home-code-reward__images">${artwork}</div><span><strong>${escapeHtml(code.name || 'Reward code')}</strong>${code.expires ? `<small>Claimable until ${escapeHtml(code.expires)}</small>` : ''}</span></div><div class="home-code-reward__actions">${safeStream ? `<a class="home-button" href="${escapeHtml(safeStream)}" target="_blank" rel="noopener">Go to stream</a>` : ''}<button class="home-button" type="button" data-home-reveal-code="${escapeHtml(code.code)}" aria-expanded="false">Show code</button></div><code class="home-code-reward__code" data-home-code-value hidden aria-live="polite"></code><div class="home-code-reward__actions" data-home-code-actions hidden><button class="home-button" type="button" data-home-copy-code="${escapeHtml(code.code)}">Copy code</button><a class="home-button" href="https://companions.vaulthunters.gg/redeem" target="_blank" rel="noopener">Redeem code</a></div><p class="home-code-reward__status" data-home-copy-status role="status"></p></article>`;
 }
 
 export function hideHomeDashboard() {
@@ -39,8 +39,8 @@ export function showHomeDashboard() {
   live.innerHTML = `<header class="home-sidebar__header"><span class="home-eyebrow">On Twitch</span><h2>Now live<span class="home-live-dot" aria-hidden="true"></span></h2></header><section><h3>Vault Crafters</h3><div data-home-official><p class="home-empty">Checking live streams...</p></div></section><section><h3>Community</h3><div data-home-community><p class="home-empty">Checking live streams...</p></div></section><p class="home-sidebar__foot">Want to appear here? Add <strong>vh3</strong> to your Twitch stream tags.</p><a class="home-text-link" href="?live">All live streams &rarr;</a>`;
   const rewards = document.createElement('aside');
   rewards.className = 'home-sidebar home-sidebar--rewards';
-  rewards.setAttribute('aria-label', 'New rewards');
-  rewards.innerHTML = `<header class="home-sidebar__header"><span class="home-eyebrow">The latest additions</span><h2>New rewards</h2></header><div data-home-rewards><p class="home-empty">Loading rewards...</p></div><a class="home-button" href="?all">Explore all rewards</a><section data-home-codes hidden></section>`;
+  rewards.setAttribute('aria-label', 'Rewards');
+  rewards.innerHTML = `<section data-home-codes hidden></section><header class="home-sidebar__header"><span class="home-eyebrow">The latest additions</span><h2>New rewards</h2></header><div data-home-rewards><p class="home-empty">Loading rewards...</p></div><a class="home-button" href="?all">Explore all rewards</a>`;
   main.append(live, rewards);
   const loadLive = async (url, target, official) => {
     try {
@@ -112,23 +112,46 @@ export function showHomeDashboard() {
       if (!active.length) return;
       const section = rewards.querySelector('[data-home-codes]');
       section.hidden = false;
-      section.innerHTML = `<h3>Available to redeem</h3>${active.map(renderHomeCodeReward).join('')}`;
-      section.querySelectorAll('[data-home-reveal-code]').forEach((button) => {
-        button.addEventListener(
-          'click',
-          () => {
-            const readout = button
-              .closest('.home-code-reward')
-              .querySelector('[data-home-code-value]');
-            const show = readout.hidden;
-            readout.textContent = show ? button.getAttribute('data-home-reveal-code') : '';
-            readout.hidden = !show;
-            button.textContent = show ? 'Hide code' : 'Show code';
-            button.setAttribute('aria-expanded', String(show));
-          },
-          { signal }
-        );
-      });
+      section.innerHTML = `<header class="home-sidebar__header"><h2>Available codes to redeem</h2></header>${active.map(renderHomeCodeReward).join('')}<a class="home-text-link" href="?codes">View all codes &rarr;</a>`;
+      bindHomeCodeHandlers(section, signal);
     })
     .catch(() => {});
+}
+
+export function bindHomeCodeHandlers(section, signal) {
+  section.querySelectorAll('[data-home-reveal-code]').forEach((button) => {
+    button.addEventListener(
+      'click',
+      () => {
+        const card = button.closest('.home-code-reward');
+        const readout = card.querySelector('[data-home-code-value]');
+        const show = readout.hidden;
+        readout.textContent = show ? button.getAttribute('data-home-reveal-code') : '';
+        readout.hidden = !show;
+        card.querySelector('[data-home-code-actions]').hidden = !show;
+        card.querySelector('[data-home-copy-status]').textContent = '';
+        button.textContent = show ? 'Hide code' : 'Show code';
+        button.setAttribute('aria-expanded', String(show));
+      },
+      { signal }
+    );
+  });
+  section.querySelectorAll('[data-home-copy-code]').forEach((button) => {
+    button.addEventListener(
+      'click',
+      async () => {
+        const card = button.closest('.home-code-reward');
+        const status = card.querySelector('[data-home-copy-status]');
+        try {
+          await navigator.clipboard.writeText(button.getAttribute('data-home-copy-code'));
+          if (!signal?.aborted && !card.querySelector('[data-home-code-value]').hidden)
+            status.textContent = 'Code copied!';
+        } catch {
+          if (!signal?.aborted && !card.querySelector('[data-home-code-value]').hidden)
+            status.textContent = 'Copy unavailable. Select and copy the code above.';
+        }
+      },
+      { signal }
+    );
+  });
 }

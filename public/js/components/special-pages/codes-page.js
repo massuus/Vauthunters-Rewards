@@ -56,7 +56,7 @@ export function renderCodeCard(item, proxiedImageUrl, escapeHtml, isExpired = fa
 
   // Support both old 'image' field and new 'images' array
   let imageSources = [];
-  if (item?.images && Array.isArray(item.images)) {
+  if (Array.isArray(item?.images) && item.images.length) {
     imageSources = item.images;
   } else if (item?.image) {
     imageSources = [item.image];
@@ -67,37 +67,35 @@ export function renderCodeCard(item, proxiedImageUrl, escapeHtml, isExpired = fa
   // Generate image HTML for all images
   const imagesHtml = imageSources
     .map((imageSource) => {
-      const safeImage = proxiedImageUrl(imageSource);
+      const safeImage = escapeHtml(proxiedImageUrl(imageSource));
       const fallbackClass = imageSource === UNKNOWN_ITEM_IMAGE ? ' class="pixelated-image"' : '';
       return `<img${fallbackClass} src="${safeImage}" alt="${safeName} reward icon" loading="lazy" decoding="async" width="72" height="72">`;
     })
     .join('');
 
-  const safeVodUrl = escapeHtml(item?.vodUrl || '#');
+  const safeVodUrl = item?.vodUrl ? escapeHtml(item.vodUrl) : '';
+  const expiryLabel = isExpired ? 'Expired on' : 'Claim by';
   const safeCode = escapeHtml(item?.code || '???');
   const safeExpiry = escapeHtml(item?.expires || '');
   const expiredClass = isExpired ? ' codes-card--expired' : '';
 
   return `
     <article class="codes-card${expiredClass}">
-      <div class="codes-card__header">
-        ${imagesHtml}
+      <div class="codes-card__art">${imagesHtml}</div>
+      <div class="codes-card__body">
+        <div class="codes-card__meta">
+          <span class="codes-card__status${isExpired ? ' codes-card__status--expired' : ''}">${isExpired ? 'Expired' : 'Available now'}</span>
+          ${safeExpiry ? `<span class="codes-card__expiry">${expiryLabel} ${safeExpiry}</span>` : ''}
+        </div>
         <h3>${safeName}</h3>
-        ${isExpired ? '<span class="codes-card__expired-badge">Expired</span>' : ''}
-      </div>
-      <p class="codes-card__description">${safeDescription}</p>
-      <a class="codes-card__vod" href="${safeVodUrl}" target="_blank" rel="noopener">
-        Watch VOD for code
-      </a>
-      ${safeExpiry ? `<p class="codes-card__expiry">Claimable until ${safeExpiry}</p>` : ''}
-      <p class="codes-card__hint">
-        Can't find the code in the VOD, or already watched the stream but don't remember it?
-      </p>
-      <div class="codes-card__reveal-row">
-        <button class="codes-card__reveal" type="button" data-code="${safeCode}">
-          Reveal code
-        </button>
-        <span class="codes-card__code" data-code-value hidden aria-live="polite"></span>
+        <p class="codes-card__description">${safeDescription}</p>
+        ${safeVodUrl ? `<a class="codes-card__vod" href="${safeVodUrl}" target="_blank" rel="noopener">Watch the reward stream <span aria-hidden="true">&#8599;</span></a>` : ''}
+        <div class="codes-card__reveal-row">
+          <button class="codes-card__reveal" type="button" data-code="${safeCode}" aria-expanded="false">Reveal code</button>
+          <button class="codes-card__copy" type="button" data-copy-code="${safeCode}" hidden>Copy code</button>
+        </div>
+        <code class="codes-card__code" data-code-value hidden aria-live="polite"></code>
+        <span class="codes-card__copy-status" role="status"></span>
       </div>
     </article>
   `;
@@ -112,6 +110,10 @@ export function bindCodeRevealHandlers(resultContainer) {
       const readout = parentCard.querySelector('[data-code-value]');
       if (!readout) return;
       const isHidden = readout.hasAttribute('hidden');
+      button.setAttribute('aria-expanded', String(isHidden));
+      const copyButton = parentCard.querySelector('.codes-card__copy');
+      if (copyButton) copyButton.hidden = !isHidden;
+      parentCard.querySelector('.codes-card__copy-status').textContent = '';
 
       if (isHidden) {
         readout.textContent = codeValue;
@@ -121,6 +123,20 @@ export function bindCodeRevealHandlers(resultContainer) {
         readout.textContent = '';
         readout.setAttribute('hidden', '');
         button.textContent = 'Reveal code';
+      }
+    });
+  });
+}
+
+export function bindCodeCopyHandlers(resultContainer) {
+  resultContainer.querySelectorAll('[data-copy-code]').forEach((button) => {
+    button.addEventListener('click', async () => {
+      const status = button.closest('.codes-card').querySelector('.codes-card__copy-status');
+      try {
+        await navigator.clipboard.writeText(button.getAttribute('data-copy-code'));
+        status.textContent = 'Code copied. Ready to redeem!';
+      } catch {
+        status.textContent = 'Copy unavailable. Select and copy the code above.';
       }
     });
   });
@@ -198,8 +214,8 @@ export async function renderCodesPage(
       ? `
       <div class="codes-expired-section">
         <button class="codes-expired-toggle" aria-expanded="false" aria-controls="expired-codes-container">
-          <span class="codes-expired-toggle__icon">▶</span>
-          <span class="codes-expired-toggle__text">View expired codes (${expiredCodes.length})</span>
+          <span class="codes-expired-toggle__icon" aria-hidden="true">&#8250;</span>
+          <span class="codes-expired-toggle__text">Past rewards <span class="codes-page__count">${expiredCodes.length}</span></span>
         </button>
         <div id="expired-codes-container" class="codes-grid codes-grid--expired" hidden>
           ${expiredCards}
@@ -211,7 +227,7 @@ export async function renderCodesPage(
     const mainContent =
       activeCodes.length || expiredCodes.length
         ? `
-        ${activeCards ? `<div class="codes-grid">${activeCards}</div>` : ''}
+        ${activeCards ? `<section class="codes-page__active" aria-labelledby="active-codes-title"><div class="codes-page__section-heading"><h3 id="active-codes-title">Ready to unlock</h3><span class="codes-page__count">${activeCodes.length} available</span></div><div class="codes-grid">${activeCards}</div></section>` : '<p class="codes-page__empty">No active codes right now. Check back for the next reward drop.</p>'}
         ${expiredSection}
       `
         : '<p class="codes-page__empty">No featured codes yet. Check back soon!</p>';
@@ -219,21 +235,16 @@ export async function renderCodesPage(
     resultContainer.innerHTML = `
       <section class="codes-page" aria-live="polite">
         <header class="codes-page__intro">
-          <h2 class="codes-page__title">Unlockable rewards using codes</h2>
-          <p class="codes-page__lead">Here is a comprehensive list on how to unlock all possible code rewards.</p>
-          <p class="codes-page__subtext">Watch the VODs to learn how to earn each reward, or reveal the code if you just need it fast.</p>
+          <h2 class="codes-page__title">Reward codes</h2>
+          <a class="codes-page__redeem-btn" href="https://companions.vaulthunters.gg/redeem" target="_blank" rel="noopener">Redeem a code <span aria-hidden="true">&#8599;</span></a>
         </header>
         ${mainContent}
-        <div class="codes-page__redeem">
-          <p>You can redeem the codes here:</p>
-          <a class="codes-page__redeem-btn" href="https://companions.vaulthunters.gg/redeem" target="_blank" rel="noopener">
-            Redeem at companions.vaulthunters.gg
-          </a>
-        </div>
+        <p class="codes-page__footnote">Codes are redeemed on the official Vault Hunters companion site. Expired codes are kept here as a reward archive.</p>
       </section>
     `;
 
     bindCodeRevealHandlers(resultContainer);
+    bindCodeCopyHandlers(resultContainer);
     bindExpiredCodesToggle(resultContainer);
     updateQueryString(CODES_QUERY_KEYWORDS[0]);
   } catch (error) {

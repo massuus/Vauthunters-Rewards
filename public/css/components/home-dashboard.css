@@ -278,8 +278,9 @@
     margin-top: 1rem;
   }
   [data-home-codes] {
-    margin-top: 1.5rem;
-    border-top: 1px solid #63502e;
+    margin-bottom: 1.5rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid #63502e;
     font-size: 0.8rem;
   }
 }
@@ -414,6 +415,7 @@
   overflow-wrap: anywhere;
   user-select: all;
 }
+.home-code-reward__actions[hidden],
 .home-code-reward__code[hidden] {
   display: none;
 }
@@ -568,4 +570,13 @@
   .legends-memorial__player {
     transition: none;
   }
+}
+
+.home-code-reward__status {
+  margin: 0.5rem 0 0;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+}
+.home-code-reward__status:empty {
+  display: none;
 }

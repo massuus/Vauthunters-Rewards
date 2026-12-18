@@ -11,6 +11,7 @@
 /* Import the remaining styles from the original styles.css */
 /* These will be split into more components in a future refactor */
 @import './styles.css';
+@import './components/codes-page.css';
 @import './components/companion-leaderboard.css';
 @import './components/navigation.css';
 @import './components/live-page.css';
