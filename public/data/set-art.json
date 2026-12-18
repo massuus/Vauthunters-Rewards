@@ -789,5 +789,14 @@
     "descriptionObtained": "You unlocked the Christmas 2026 Oblivion Saber by redeeming HOY_82-QHPW.",
     "descriptionLocked": "Redeem HOY_82-QHPW to unlock the Christmas 2026 Oblivion Saber. Available until 25 December 2026.",
     "category": "Christmas 2026"
+  },
+  "christmas_2026_phoenix_pet": {
+    "label": "Christmas 2026 Phoenix Pet",
+    "image": "/img/Phoenix.gif",
+    "alt": "Christmas 2026 Phoenix Pet icon",
+    "obtainable": true,
+    "descriptionObtained": "You unlocked the Christmas 2026 Phoenix Pet (Dragon variant) by redeeming MayaIcefire-B6C8.",
+    "descriptionLocked": "Redeem MayaIcefire-B6C8 to unlock the Christmas 2026 Phoenix Pet (Dragon variant). Available until 25 December 2026.",
+    "category": "Christmas 2026"
   }
 }
