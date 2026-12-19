@@ -1,3 +1,5 @@
+import { copyAndRedeemCode } from '../../utils/code-redemption.js';
+
 const CODES_QUERY_KEYWORDS = ['codes', 'code'];
 const CODES_DATA_URL = '/data/codes.json';
 const UNKNOWN_ITEM_IMAGE = '/img/unknown_item.png';
@@ -92,7 +94,7 @@ export function renderCodeCard(item, proxiedImageUrl, escapeHtml, isExpired = fa
         ${safeVodUrl ? `<a class="codes-card__vod" href="${safeVodUrl}" target="_blank" rel="noopener">Watch the reward stream <span aria-hidden="true">&#8599;</span></a>` : ''}
         <div class="codes-card__reveal-row">
           <button class="codes-card__reveal" type="button" data-code="${safeCode}" aria-expanded="false">Reveal code</button>
-          <button class="codes-card__copy" type="button" data-copy-code="${safeCode}" hidden>Copy code</button>
+          <button class="codes-card__copy" type="button" data-copy-code="${safeCode}" hidden>Copy &amp; redeem</button>
         </div>
         <code class="codes-card__code" data-code-value hidden aria-live="polite"></code>
         <span class="codes-card__copy-status" role="status"></span>
@@ -133,8 +135,7 @@ export function bindCodeCopyHandlers(resultContainer) {
     button.addEventListener('click', async () => {
       const status = button.closest('.codes-card').querySelector('.codes-card__copy-status');
       try {
-        await navigator.clipboard.writeText(button.getAttribute('data-copy-code'));
-        status.textContent = 'Code copied. Ready to redeem!';
+        status.textContent = await copyAndRedeemCode(button.getAttribute('data-copy-code'));
       } catch {
         status.textContent = 'Copy unavailable. Select and copy the code above.';
       }

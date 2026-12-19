@@ -116,7 +116,7 @@ function renderCommunityCards(container, payload, escapeHtml) {
       const rewards = streamer.hasLinkedMinecraftAccount
         ? `<a href="?twitch:${login}">Rewards</a>`
         : '';
-      return `<article class="community-card">${preview}<span class="community-card__body"><span class="community-card__name">${escapeHtml(streamer.displayName)}<span class="live-card__badge">LIVE</span></span><span class="community-card__title">${escapeHtml(streamer.title || 'Vault Hunters')}</span><span class="community-card__detail">${escapeHtml(details.join(' · '))}</span><span class="community-card__actions">${watchLink(login)}${rewards}</span></span></article>`;
+      return `<article class="community-card">${preview}<span class="community-card__body"><span class="community-card__name">${escapeHtml(streamer.displayName)}<span class="live-card__badge">LIVE</span></span><span class="community-card__title">${escapeHtml(streamer.streamTitle || streamer.title || 'Vault Hunters')}</span><span class="community-card__detail">${escapeHtml(details.join(' · '))}</span><span class="community-card__actions">${watchLink(login)}${rewards}</span></span></article>`;
     })
     .join('');
 }

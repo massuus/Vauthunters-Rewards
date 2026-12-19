@@ -73,6 +73,9 @@ test('community discovery accepts Vault Hunters tags and titles while excluding 
   assert.equal(rows[0].previewImageUrl.includes('440x248'), true);
   assert.equal(rows[0].viewerCount, 42);
   assert.equal(rows[0].language, 'en');
+  assert.equal(rows[0].title, 'Community Player: Modded Minecraft');
+  assert.equal(rows[0].streamTitle, 'Modded Minecraft');
+  assert.equal(rows[1].title, 'another_player: Vault Hunters 3 with friends');
 });
 
 test('community discovery rejects unsafe preview image hosts', () => {

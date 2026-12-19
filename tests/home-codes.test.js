@@ -2,10 +2,30 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
+import { copyAndRedeemCode } from '../public/js/utils/code-redemption.js';
 
-test('home code actions appear on reveal, copy with feedback, and disappear on hide', async () => {
+test('home code actions appear on reveal, copy with feedback, and disappear on hide', async (t) => {
+  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  let opened;
+  const tab = {
+    location: {
+      replace: (url) => {
+        opened = url;
+      },
+    },
+    close() {},
+  };
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { open: () => tab } });
+  t.after(() => {
+    if (originalWindow) Object.defineProperty(globalThis, 'window', originalWindow);
+    else delete globalThis.window;
+    if (originalNavigator) Object.defineProperty(globalThis, 'navigator', originalNavigator);
+    else delete globalThis.navigator;
+  });
   let copied;
   const context = vm.createContext({
+    copyAndRedeemCode,
     escapeHtml: (value) => value,
     proxiedImageUrl: (value) => value,
     navigator: {
@@ -16,6 +36,7 @@ test('home code actions appear on reveal, copy with feedback, and disappear on h
       },
     },
   });
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: context.navigator });
   const source = await readFile(
     new URL('../public/js/components/home-dashboard.js', import.meta.url),
     'utf8'
@@ -53,7 +74,8 @@ test('home code actions appear on reveal, copy with feedback, and disappear on h
   assert.equal(readout.textContent, 'test-code');
   await copy.click();
   assert.equal(copied, 'test-code');
-  assert.equal(status.textContent, 'Code copied!');
+  assert.match(status.textContent, /Code copied/);
+  assert.equal(opened, 'https://companions.vaulthunters.gg/redeem');
   context.navigator.clipboard.writeText = async () => {
     throw new Error('Denied');
   };

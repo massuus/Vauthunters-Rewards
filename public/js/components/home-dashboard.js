@@ -1,4 +1,5 @@
 import { escapeHtml } from '../features/reward-utils.js';
+import { copyAndRedeemCode } from '../utils/code-redemption.js';
 import { proxiedImageUrl } from '../utils/dom-utils.js';
 import { fetchCodesData, isCodeExpired } from './special-pages/codes-page.js';
 
@@ -16,7 +17,7 @@ export function renderHomeCodeReward(code) {
     .join('');
   const streamUrl = code.vodUrl || code.streamUrl;
   const safeStream = /^https?:\/\//i.test(streamUrl || '') ? streamUrl : '';
-  return `<article class="home-code-reward"><div class="home-reward"><div class="home-code-reward__images">${artwork}</div><span><strong>${escapeHtml(code.name || 'Reward code')}</strong>${code.expires ? `<small>Claimable until ${escapeHtml(code.expires)}</small>` : ''}</span></div><div class="home-code-reward__actions">${safeStream ? `<a class="home-button" href="${escapeHtml(safeStream)}" target="_blank" rel="noopener">Go to stream</a>` : ''}<button class="home-button" type="button" data-home-reveal-code="${escapeHtml(code.code)}" aria-expanded="false">Show code</button></div><code class="home-code-reward__code" data-home-code-value hidden aria-live="polite"></code><div class="home-code-reward__actions" data-home-code-actions hidden><button class="home-button" type="button" data-home-copy-code="${escapeHtml(code.code)}">Copy code</button><a class="home-button" href="https://companions.vaulthunters.gg/redeem" target="_blank" rel="noopener">Redeem code</a></div><p class="home-code-reward__status" data-home-copy-status role="status"></p></article>`;
+  return `<article class="home-code-reward"><div class="home-reward"><div class="home-code-reward__images">${artwork}</div><span><strong>${escapeHtml(code.name || 'Reward code')}</strong>${code.expires ? `<small>Claimable until ${escapeHtml(code.expires)}</small>` : ''}</span></div><div class="home-code-reward__actions">${safeStream ? `<a class="home-button" href="${escapeHtml(safeStream)}" target="_blank" rel="noopener">Go to stream</a>` : ''}<button class="home-button" type="button" data-home-reveal-code="${escapeHtml(code.code)}" aria-expanded="false">Show code</button></div><code class="home-code-reward__code" data-home-code-value hidden aria-live="polite"></code><div class="home-code-reward__actions" data-home-code-actions hidden><button class="home-button" type="button" data-home-copy-code="${escapeHtml(code.code)}">Copy &amp; redeem</button><a class="home-button" href="https://companions.vaulthunters.gg/redeem" target="_blank" rel="noopener">Redeem code</a></div><p class="home-code-reward__status" data-home-copy-status role="status"></p></article>`;
 }
 
 export function hideHomeDashboard() {
@@ -143,9 +144,9 @@ export function bindHomeCodeHandlers(section, signal) {
         const card = button.closest('.home-code-reward');
         const status = card.querySelector('[data-home-copy-status]');
         try {
-          await navigator.clipboard.writeText(button.getAttribute('data-home-copy-code'));
+          const message = await copyAndRedeemCode(button.getAttribute('data-home-copy-code'));
           if (!signal?.aborted && !card.querySelector('[data-home-code-value]').hidden)
-            status.textContent = 'Code copied!';
+            status.textContent = message;
         } catch {
           if (!signal?.aborted && !card.querySelector('[data-home-code-value]').hidden)
             status.textContent = 'Copy unavailable. Select and copy the code above.';

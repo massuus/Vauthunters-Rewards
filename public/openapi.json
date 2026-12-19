@@ -376,6 +376,7 @@
     "/api/community-live": {
       "get": {
         "summary": "Get community live streams",
+        "description": "Each stream's title includes the Twitch display name followed by the stream title (for example, Emmsi: Hercules server again). streamTitle contains the original stream title for interfaces that already show the streamer name separately.",
         "parameters": [],
         "responses": {
           "200": {

@@ -35,6 +35,24 @@ test('reward cards omit missing videos and distinguish expired rewards', () => {
 
 test('reveal, hide, and copy controls keep their state and report clipboard failure', async (t) => {
   const original = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  let opened;
+  let closed = false;
+  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: {
+      open: () => ({
+        location: {
+          replace: (url) => {
+            opened = url;
+          },
+        },
+        close: () => {
+          closed = true;
+        },
+      }),
+    },
+  });
   let copied;
   Object.defineProperty(globalThis, 'navigator', {
     configurable: true,
@@ -47,6 +65,8 @@ test('reveal, hide, and copy controls keep their state and report clipboard fail
     },
   });
   t.after(() => {
+    if (originalWindow) Object.defineProperty(globalThis, 'window', originalWindow);
+    else delete globalThis.window;
     if (original) Object.defineProperty(globalThis, 'navigator', original);
     else delete globalThis.navigator;
   });
@@ -93,11 +113,13 @@ test('reveal, hide, and copy controls keep their state and report clipboard fail
   await buttons[1].click();
   assert.equal(copied, 'iskall85-avpn');
   assert.match(status.textContent, /Code copied/);
+  assert.equal(opened, 'https://companions.vaulthunters.gg/redeem');
   navigator.clipboard.writeText = async () => {
     throw new Error('Denied');
   };
   await buttons[1].click();
   assert.match(status.textContent, /Select and copy/);
+  assert.equal(closed, true);
   buttons[0].click();
   assert.equal(readout.hidden, true);
   assert.equal(buttons[1].hidden, true);

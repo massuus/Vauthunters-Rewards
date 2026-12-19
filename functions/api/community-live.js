@@ -72,7 +72,9 @@ export function communityStreamRows(rows) {
     .map((row) => ({
       login: String(row.user_login).toLowerCase(),
       displayName: String(row.user_name || row.user_login).slice(0, 64),
-      title: String(row.title || '').slice(0, 160),
+      // Include identity in the title consumed by Discord notification previews.
+      title: `${String(row.user_name || row.user_login).slice(0, 64)}: ${String(row.title || '').slice(0, 160)}`,
+      streamTitle: String(row.title || '').slice(0, 160),
       viewerCount: Math.max(0, Number(row.viewer_count || 0)),
       startedAt: Number.isFinite(Date.parse(row.started_at)) ? row.started_at : null,
       language: /^[a-z]{2,5}$/i.test(String(row.language || '')) ? row.language : null,
@@ -181,7 +183,7 @@ function responseFor(streamers) {
 export async function onRequest(context) {
   const { request, env } = context;
   if (request.method !== 'GET') return methodNotAllowed('GET');
-  const cacheKey = new Request(new URL('/api/community-live?v=4', request.url));
+  const cacheKey = new Request(new URL('/api/community-live?v=5', request.url));
   try {
     const cached = await caches.default.match(cacheKey);
     if (cached) return cached;

@@ -1,4 +1,5 @@
 import { ApiError } from './http.js';
+import { LEGENDS, isLegend } from '../../public/js/data/legends.js';
 
 export const SNAPSHOT_MANIFEST_KEY = 'leaderboards/v1/current.json';
 export const SNAPSHOT_DATA_PREFIX = 'leaderboards/v1/data/';
@@ -332,14 +333,35 @@ export async function getSnapshotLeaderboardPage(env, params, metric, origin) {
       'Combined leaderboard results are being prepared. Please try again shortly.'
     );
   }
-  const total = board?.total || 0;
+  // Local and older published snapshots can predate the memorial exclusion.
+  // Translate their positions before slicing so pagination and ranks stay correct.
+  const excluded = [];
+  if (metric === 'setsUnlocked' && board && manifest.unlockEligibilityVersion !== 3) {
+    const names = await readObject(env, `${manifest.prefix}${key}/names.json`, origin, true);
+    const positions = [...new Set(LEGENDS.map((name) => names[name.toLowerCase()]))]
+      .filter((position) => Number.isInteger(position) && position >= 0)
+      .sort((a, b) => a - b);
+    for (const position of positions) {
+      const player = await readPlayerAt(env, manifest, key, position, origin);
+      if (player && isLegend(player.playerNickname)) excluded.push({ position, player });
+    }
+  }
+  const visiblePosition = (position) =>
+    position - excluded.filter((row) => row.position < position).length;
+  const rawPosition = (position) => {
+    let raw = position;
+    for (const row of excluded) if (row.position <= raw) raw += 1;
+    return raw;
+  };
+  const total = Math.max(0, (board?.total || 0) - excluded.length);
   let limit = Math.max(1, Math.min(50, Number(params.limit) || 10));
   let offset = Math.max(0, Math.min(1_000_000, Number(params.offset) || 0));
   let focusPosition = null;
   if (params.targetPlayer && board) {
     const names = await readObject(env, `${manifest.prefix}${key}/names.json`, origin, true);
     const target = params.targetPlayer.trim().toLowerCase();
-    if (Object.hasOwn(names, target)) focusPosition = names[target];
+    if (Object.hasOwn(names, target) && !excluded.some((row) => row.position === names[target]))
+      focusPosition = visiblePosition(names[target]);
   }
   if (focusPosition !== null) {
     if (metric === 'setsUnlocked') limit = Math.max(5, limit);
@@ -348,13 +370,32 @@ export async function getSnapshotLeaderboardPage(env, params, metric, origin) {
   }
   const players = [];
   if (offset < total) {
-    const firstChunk = Math.floor(offset / SNAPSHOT_CHUNK_SIZE);
-    const lastChunk = Math.floor((Math.min(total, offset + limit) - 1) / SNAPSHOT_CHUNK_SIZE);
+    const rawStart = rawPosition(offset);
+    const rawEnd = Math.min(board.total, rawPosition(Math.min(total, offset + limit)));
+    const firstChunk = Math.floor(rawStart / SNAPSHOT_CHUNK_SIZE);
+    const lastChunk = Math.floor((rawEnd - 1) / SNAPSHOT_CHUNK_SIZE);
     for (let chunk = firstChunk; chunk <= lastChunk; chunk++) {
       const rows = await readObject(env, `${manifest.prefix}${key}/${chunk}.json`, origin, true);
-      const start = Math.max(0, offset - chunk * SNAPSHOT_CHUNK_SIZE);
-      const end = Math.min(rows.length, offset + limit - chunk * SNAPSHOT_CHUNK_SIZE);
-      players.push(...rows.slice(start, end));
+      const start = Math.max(0, rawStart - chunk * SNAPSHOT_CHUNK_SIZE);
+      const end = Math.min(rows.length, rawEnd - chunk * SNAPSHOT_CHUNK_SIZE);
+      players.push(
+        ...rows
+          .slice(start, end)
+          .filter(
+            (player, index) =>
+              !excluded.some((row) => row.position === chunk * SNAPSHOT_CHUNK_SIZE + start + index)
+          )
+          .map((player) =>
+            excluded.length
+              ? {
+                  ...player,
+                  rank:
+                    player.rank -
+                    excluded.filter((row) => row.player.setsUnlocked > player.setsUnlocked).length,
+                }
+              : player
+          )
+      );
     }
   }
   return {

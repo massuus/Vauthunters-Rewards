@@ -556,3 +556,69 @@ test('memorial legends are separate from competitive unlock snapshots and ranks'
     [['ActivePlayer', 1]]
   );
 });
+
+test('legacy snapshots exclude memorial players across chunks, ties, and focused pages', async () => {
+  const bucket = bucketFake();
+  const prefix = 'leaderboards/v1/data/legacy-memorial/';
+  const rows = Array.from({ length: 256 }, (_, index) => ({
+    playerNickname:
+      { 0: 'duckfromhell', 249: 'KINGODOGO', 251: '20darkking' }[index] || `Player${index}`,
+    setsUnlocked: index === 250 ? 751 : 1000 - index,
+    rank: index === 250 ? 250 : index + 1,
+  }));
+  await bucket.put(
+    SNAPSHOT_MANIFEST_KEY,
+    JSON.stringify({
+      schema: 1,
+      prefix,
+      boards: { setsUnlocked: { total: rows.length } },
+    })
+  );
+  await bucket.put(
+    `${prefix}setsUnlocked/names.json`,
+    JSON.stringify(
+      Object.fromEntries(rows.map((row, index) => [row.playerNickname.toLowerCase(), index]))
+    )
+  );
+  for (let index = 0; index < rows.length; index += 250)
+    await bucket.put(
+      `${prefix}setsUnlocked/${index / 250}.json`,
+      JSON.stringify(rows.slice(index, index + 250))
+    );
+  const env = { LEADERBOARD_SNAPSHOTS: bucket };
+  const page = await getSnapshotLeaderboardPage(
+    env,
+    { offset: 247, limit: 5 },
+    'setsUnlocked',
+    'https://legacy.test'
+  );
+  assert.equal(page.total, 253);
+  assert.deepEqual(
+    page.players.map((row) => [row.playerNickname, row.rank]),
+    [
+      ['Player248', 248],
+      ['Player250', 249],
+      ['Player252', 250],
+      ['Player253', 251],
+      ['Player254', 252],
+    ]
+  );
+  assert.equal(page.nextOffset, 252);
+  assert.equal(page.hasMore, true);
+  const focused = await getSnapshotLeaderboardPage(
+    env,
+    { targetPlayer: 'Player252', limit: 5 },
+    'setsUnlocked',
+    'https://legacy.test'
+  );
+  assert.equal(focused.focusPlayer.playerNickname, 'Player252');
+  const memorial = await getSnapshotLeaderboardPage(
+    env,
+    { targetPlayer: 'duckfromhell' },
+    'setsUnlocked',
+    'https://legacy.test'
+  );
+  assert.equal(memorial.focusPlayer, null);
+  assert.equal(memorial.players[0].rank, 1);
+  assert.equal(memorial.players[0].playerNickname, 'Player1');
+});
