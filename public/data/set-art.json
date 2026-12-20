@@ -790,6 +790,15 @@
     "descriptionLocked": "Redeem HOY_82-QHPW to unlock the Christmas 2026 Oblivion Saber. Available until 25 December 2026.",
     "category": "Christmas 2026"
   },
+  "christmas_2026_pride_keepers_wand": {
+    "label": "Christmas 2026 Pride Keepers Wand",
+    "image": "/img/pride-keepers-wand.png",
+    "alt": "Christmas 2026 Pride Keepers Wand icon",
+    "obtainable": true,
+    "descriptionObtained": "You unlocked the Christmas 2026 Pride Keepers Wand by redeeming Linahun-LCL2.",
+    "descriptionLocked": "Redeem Linahun-LCL2 to unlock the Christmas 2026 Pride Keepers Wand. Available until 27 December 2026.",
+    "category": "Christmas 2026"
+  },
   "christmas_2026_phoenix_pet": {
     "label": "Christmas 2026 Phoenix Pet",
     "image": "/img/Phoenix.gif",
