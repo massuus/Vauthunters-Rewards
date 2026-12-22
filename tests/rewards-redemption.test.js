@@ -8,7 +8,7 @@ import {
 import { onRequest as loginRoute } from '../functions/api/auth/rewards/login.js';
 import { onRequest as callbackRoute } from '../functions/api/auth/rewards/callback.js';
 import { onRequest as redeemRoute } from '../functions/api/rewards/redeem.js';
-import { sha256 } from '../functions/utils/crypto.js';
+import { sha256, encryptSecret } from '../functions/utils/crypto.js';
 import { generateKeyPair, exportSPKI, SignJWT } from 'jose';
 import {
   completeRewardsHandoff,
@@ -222,9 +222,11 @@ function fixture({ handoff, upstreamStatus = 200, fetchUpstream } = {}) {
         body: JSON.stringify(body),
       })
     );
-  async function start(returnTo = 'https://evil.example') {
+  async function start(returnTo = 'https://evil.example', pendingCookie = '') {
     const response = await handlers.login(
-      context(`/api/auth/rewards/login?returnTo=${encodeURIComponent(returnTo)}`)
+      context(`/api/auth/rewards/login?returnTo=${encodeURIComponent(returnTo)}`, {
+        headers: { cookie: pendingCookie },
+      })
     );
     assert.equal(response.status, 302);
     const redirect = new URL(response.headers.get('location'));
@@ -446,4 +448,97 @@ test('navigation preloads cannot create login flows or consume a callback before
   assert.equal(response.status, 303);
   assert.match(response.headers.get('set-cookie'), /vhr_rewards_session=/);
   assert.equal(f.sessions.size, 1);
+});
+
+function namedCookie(response, name) {
+  const match = response.headers.get('set-cookie')?.match(new RegExp(`${name}=([^; ,]+)`));
+  return match ? `${name}=${match[1]}` : '';
+}
+
+test('an explicit anonymous redemption resumes once after login and returns a private receipt', async () => {
+  for (const returnTo of ['/', '/?codes']) {
+    const f = fixture();
+    const response = await f.redeem('');
+    assert.equal(response.status, 401);
+    const pending = namedCookie(response, 'vhr_rewards_action');
+    assert.ok(pending);
+    assert.ok(!pending.includes('iskall85-avpn'));
+    assert.equal(f.calls.length, 0);
+    const notAReceipt = await f.handlers.result(
+      f.context('/api/rewards/result', { headers: { cookie: pending } })
+    );
+    assert.equal(notAReceipt.status, 204);
+    assert.equal(
+      notAReceipt.headers.get('set-cookie'),
+      null,
+      'reading a receipt cannot erase a pending action'
+    );
+    const flow = await f.start(returnTo, pending);
+    const preload = await f.handlers.callback({
+      request: new Request(flow.callback, {
+        headers: { cookie: flow.cookie, 'service-worker-navigation-preload': 'true' },
+      }),
+      env,
+    });
+    assert.equal(preload.status, 204);
+    assert.equal(f.calls.length, 0);
+    const callback = await f.finish(flow);
+    assert.equal(callback.status, 303);
+    assert.equal(callback.headers.get('location'), origin + returnTo);
+    assert.equal(f.calls.length, 1);
+    assert.equal(JSON.parse(f.calls[0].init.body).code, 'iskall85-avpn');
+    assert.equal((await f.finish(flow)).status, 303);
+    assert.equal(f.calls.length, 1, 'replaying the callback cannot redeem twice');
+    const receiptCookie = namedCookie(callback, 'vhr_rewards_action');
+    const receipt = await f.handlers.result(
+      f.context('/api/rewards/result', { headers: { cookie: receiptCookie } })
+    );
+    assert.deepEqual(await receipt.json(), {
+      code: 'iskall85-avpn',
+      message: 'TestPlayer redeemed this reward successfully.',
+    });
+    assert.equal(receipt.headers.get('cache-control'), 'no-store');
+    assert.match(receipt.headers.get('set-cookie'), /Max-Age=0/);
+    assert.equal((await f.handlers.result(f.context('/api/rewards/result'))).status, 204);
+    assert.equal(f.calls.length, 1, 'reading or refreshing a receipt never redeems');
+  }
+});
+
+test('cancelled login, stale or tampered actions never redeem a code', async () => {
+  const f = fixture();
+  const pending = namedCookie(await f.redeem(''), 'vhr_rewards_action');
+  const cancelled = await f.start('/', pending);
+  cancelled.callback.searchParams.set('error', 'cancelled');
+  assert.equal((await f.finish(cancelled)).status, 400);
+  assert.equal(f.calls.length, 0);
+  const expiredValue = await encryptSecret(
+    JSON.stringify({ type: 'pending', code: 'iskall85-avpn', expiresAt: Date.now() - 1 }),
+    env.REWARDS_TOKEN_ENCRYPTION_KEY
+  );
+  const expired = await f.start('/', `vhr_rewards_action=${expiredValue}`);
+  assert.equal((await f.finish(expired)).status, 303);
+  const tampered = await f.start('/', 'vhr_rewards_action=invalid');
+  assert.equal((await f.finish(tampered)).status, 303);
+  assert.equal(f.calls.length, 0);
+  const denied = await f.redeem('', { code: 'iskall85-avpn' }, { origin: 'https://evil.example' });
+  assert.equal(denied.status, 403);
+  assert.equal(denied.headers.get('set-cookie'), null);
+});
+
+test('a failed resumed redemption returns safe feedback without repeating the request', async () => {
+  const f = fixture({ upstreamStatus: 500 });
+  const pending = namedCookie(await f.redeem(''), 'vhr_rewards_action');
+  const flow = await f.start('/', pending);
+  const callback = await f.finish(flow);
+  assert.equal(callback.status, 303);
+  const receipt = await f.handlers.result(
+    f.context('/api/rewards/result', {
+      headers: { cookie: namedCookie(callback, 'vhr_rewards_action') },
+    })
+  );
+  const data = await receipt.json();
+  assert.match(data.error, /could not confirm/);
+  assert.ok(!JSON.stringify(data).includes(token));
+  await f.finish(flow);
+  assert.equal(f.calls.length, 1);
 });

@@ -5,6 +5,7 @@ import {
   bindCodeRevealHandlers,
   bindCodeRedeemHandlers,
   loadCodeUnlockStatus,
+  showLoginRedemptionResult,
 } from '../public/js/components/special-pages/codes-page.js';
 
 test('unlocked cards include legacy code mappings and refresh after claiming', async (t) => {
@@ -225,4 +226,38 @@ test('manual reveal toggles the code without copy controls', () => {
   assert.equal(readout.hidden, true);
   assert.equal(readout.textContent, '');
   assert.equal(button['aria-expanded'], 'false');
+});
+
+test('login-return feedback appears on the selected card without posting another redemption', async (t) => {
+  for (const [cardSelector, statusSelector] of [
+    ['.codes-card', '.codes-card__copy-status'],
+    ['.home-code-reward', '[data-home-redeem-status]'],
+  ]) {
+    const status = { textContent: '' };
+    const card = {
+      querySelector: (selector) => {
+        assert.equal(selector, statusSelector);
+        return status;
+      },
+    };
+    const button = {
+      getAttribute: () => 'test-code',
+      closest: (selector) => {
+        assert.equal(selector, cardSelector);
+        return card;
+      },
+    };
+    const root = { querySelectorAll: () => [button] };
+    t.mock.method(globalThis, 'fetch', async (url, init) => {
+      assert.equal(url, '/api/rewards/result');
+      assert.notEqual(init.method, 'POST');
+      assert.equal(init.cache, 'no-store');
+      return Response.json({
+        code: 'test-code',
+        message: 'TestPlayer redeemed this reward successfully.',
+      });
+    });
+    await showLoginRedemptionResult(root, { cardSelector, statusSelector });
+    assert.equal(status.textContent, 'TestPlayer redeemed this reward successfully.');
+  }
 });

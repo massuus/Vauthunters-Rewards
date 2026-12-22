@@ -217,6 +217,42 @@ export function bindCodeRevealHandlers(resultContainer) {
   });
 }
 
+export async function showLoginRedemptionResult(
+  resultContainer,
+  { signal, cardSelector = '.codes-card', statusSelector = '.codes-card__copy-status' } = {}
+) {
+  if (signal?.aborted) return;
+  try {
+    const response = await fetch('/api/rewards/result', {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      signal,
+    });
+    if (!response.ok || response.status === 204 || signal?.aborted) return;
+    const result = await response.json();
+    if (signal?.aborted) return;
+    const message = result.error || result.message;
+    if (typeof message !== 'string') return;
+    const button = [...resultContainer.querySelectorAll('[data-redeem-code]')].find(
+      (button) => button.getAttribute('data-redeem-code') === result.code
+    );
+    const card = button?.closest(cardSelector);
+    const status = card?.querySelector(statusSelector);
+    if (status) {
+      status.textContent = message;
+      card.scrollIntoView?.({ block: 'center' });
+    } else {
+      const notice = document.createElement('p');
+      notice.setAttribute('role', 'status');
+      notice.textContent = message;
+      resultContainer.prepend(notice);
+    }
+  } catch {
+    // The callback already made its one attempt. A failed result lookup must
+    // never retry the redemption or send the user through another login.
+  }
+}
+
 export function bindCodeRedeemHandlers(
   resultContainer,
   {
@@ -248,7 +284,7 @@ export function bindCodeRedeemHandlers(
           });
           if (signal?.aborted) return;
           if (response.status === 401) {
-            // A login return does not automatically submit a redemption.
+            // The server carries this explicit redemption through sign-in.
             const loginUrl =
               returnTo === '/' ? '/api/auth/rewards/login?returnTo=%2F' : '/api/auth/rewards/login';
             window.location.assign(loginUrl);
@@ -382,6 +418,7 @@ export async function renderCodesPage(
     bindCodeRedeemHandlers(resultContainer, { signal, onResult: refreshUnlocks });
     bindExpiredCodesToggle(resultContainer);
     refreshUnlocks();
+    void showLoginRedemptionResult(resultContainer, { signal });
     updateQueryString(CODES_QUERY_KEYWORDS[0]);
   } catch (error) {
     if (signal?.aborted) return;

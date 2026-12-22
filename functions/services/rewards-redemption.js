@@ -20,6 +20,7 @@ const REWARDS_ORIGIN = 'https://rewards.vaulthunters.gg';
 const CALLBACK_PATH = '/api/auth/rewards/callback';
 const STATE_COOKIE = 'vhr_rewards_state';
 const SESSION_COOKIE = 'vhr_rewards_session';
+const ACTION_COOKIE = 'vhr_rewards_action';
 const FLOW_TTL = 600;
 const SESSION_TTL = 3600;
 
@@ -127,7 +128,76 @@ export function createRewardsHandlers({
     return { store, hash, token, identity: decodeJwt(token) };
   }
 
+  async function readAction(value, env) {
+    try {
+      const action = JSON.parse(await decryptSecret(value, env.REWARDS_TOKEN_ENCRYPTION_KEY));
+      if (!Number.isFinite(action.expiresAt) || action.expiresAt <= Date.now()) return null;
+      if (!/^[A-Za-z0-9_-]{1,128}$/.test(action.code || '')) return null;
+      return action;
+    } catch {
+      return null;
+    }
+  }
+
+  async function actionCookie(request, env, action) {
+    const value = await encryptSecret(
+      JSON.stringify({ ...action, expiresAt: Date.now() + FLOW_TTL * 1000 }),
+      env.REWARDS_TOKEN_ENCRYPTION_KEY
+    );
+    return cookie(request, ACTION_COOKIE, value, FLOW_TTL);
+  }
+
+  async function redeemWithSession({ store, hash, token, identity }, code) {
+    const playerName = playerNameFor(identity);
+    const response = await fetchUpstream(`${REWARDS_ORIGIN}/codes/redeem-user`, {
+      method: 'POST',
+      redirect: 'manual',
+      signal: AbortSignal.timeout(10_000),
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+      // The documented DTO accepts the login token explicitly as well as
+      // the Authorization header. Both stay entirely on the server.
+      body: JSON.stringify({ code, token }),
+    });
+    if (response.status === 401) {
+      await store.deleteSession(hash);
+      throw new ApiError(401, 'Rewards login expired. Sign in again.');
+    }
+    if (response.status === 400) {
+      const result = await response.json().catch(() => null);
+      const message = typeof result?.message === 'string' ? result.message : '';
+      if (/already/i.test(message) && /redeem|claim|unlock|own|has|have|reward/i.test(message)) {
+        throw new ApiError(400, `${playerName} has already claimed this reward.`);
+      }
+      throw new ApiError(
+        400,
+        'This code could not be redeemed. It may be expired or already claimed.'
+      );
+    }
+    if (!response.ok)
+      throw new ApiError(
+        502,
+        'Rewards could not confirm redemption. Check the official site before retrying.'
+      );
+    // Never forward the upstream response, even on success.
+    return noStoreJson(
+      { message: `${playerName} redeemed this reward successfully.` },
+      200,
+      privateHeaders()
+    );
+  }
+
   return {
+    async result({ request, env }) {
+      if (request.method !== 'GET') return methodNotAllowed('GET');
+      const action = await readAction(parseCookies(request)[ACTION_COOKIE], env);
+      if (action?.type !== 'result')
+        return new Response(null, { status: 204, headers: privateHeaders() });
+      return noStoreJson({ code: action.code, message: action.message, error: action.error }, 200, {
+        ...privateHeaders(),
+        'Set-Cookie': cookie(request, ACTION_COOKIE, '', 0),
+      });
+    },
+
     async logout({ request, env }) {
       if (request.method !== 'POST') return methodNotAllowed('POST');
       try {
@@ -139,6 +209,7 @@ export function createRewardsHandlers({
         if (validOpaqueToken(session)) await storeFor(env).deleteSession(await sha256(session));
         const headers = new Headers(privateHeaders());
         headers.append('Set-Cookie', cookie(request, SESSION_COOKIE, '', 0));
+        headers.append('Set-Cookie', cookie(request, ACTION_COOKIE, '', 0));
         headers.append('Set-Cookie', cookie(request, STATE_COOKIE, '', 0, CALLBACK_PATH));
         return noStoreJson({ message: 'Signed out.' }, 200, headers);
       } catch (error) {
@@ -191,6 +262,9 @@ export function createRewardsHandlers({
       try {
         requireReady(env);
         const state = randomToken();
+        const pendingValue = parseCookies(request)[ACTION_COOKIE];
+        const pending = await readAction(pendingValue, env);
+        const continuation = pending?.type === 'pending' ? pendingValue : '';
         const returnPage =
           new URL(request.url).searchParams.get('returnTo') === '/' ? 'home' : 'codes';
         await storeFor(env).putFlow(await sha256(state), Date.now() + FLOW_TTL * 1000);
@@ -199,20 +273,19 @@ export function createRewardsHandlers({
         const callback = new URL(`${CALLBACK_PATH}/${state}`, getExpectedOrigin(request, env));
         const login = new URL('/connect/login', REWARDS_ORIGIN);
         login.searchParams.set('redirect', callback.toString());
-        return new Response(null, {
-          status: 302,
-          headers: {
-            ...privateHeaders(),
-            Location: login.toString(),
-            'Set-Cookie': cookie(
-              request,
-              STATE_COOKIE,
-              `${state}|${returnPage}`,
-              FLOW_TTL,
-              CALLBACK_PATH
-            ),
-          },
+        const headers = new Headers({
+          ...privateHeaders(),
+          Location: login.toString(),
+          'Set-Cookie': cookie(
+            request,
+            STATE_COOKIE,
+            `${state}|${returnPage}|${continuation}`,
+            FLOW_TTL,
+            CALLBACK_PATH
+          ),
         });
+        headers.append('Set-Cookie', cookie(request, ACTION_COOKIE, '', 0));
+        return new Response(null, { status: 302, headers });
       } catch (error) {
         return failure(error);
       }
@@ -227,9 +300,9 @@ export function createRewardsHandlers({
         requireReady(env);
         const url = new URL(request.url);
         const state = params?.state || url.pathname.slice(CALLBACK_PATH.length + 1);
-        const [cookieState, returnPage] = String(parseCookies(request)[STATE_COOKIE] || '').split(
-          '|'
-        );
+        const [cookieState, returnPage, continuation] = String(
+          parseCookies(request)[STATE_COOKIE] || ''
+        ).split('|');
         const returnPath = returnPage === 'home' ? '/' : '/?codes';
         if (!validOpaqueToken(state) || state !== cookieState) {
           throw new ApiError(400, 'Rewards login security check failed. Please start again.');
@@ -270,8 +343,9 @@ export function createRewardsHandlers({
         }
         const expiresAt = Math.min(handoff.expiresAt, Date.now() + SESSION_TTL * 1000);
         const session = randomToken();
+        const hash = await sha256(session);
         await store.putSession(
-          await sha256(session),
+          hash,
           await encryptSecret(handoff.token, env.REWARDS_TOKEN_ENCRYPTION_KEY),
           expiresAt
         );
@@ -289,7 +363,28 @@ export function createRewardsHandlers({
             Math.max(1, Math.floor((expiresAt - Date.now()) / 1000))
           )
         );
-        // Login never redeems a code; the user must explicitly click again after returning.
+        const pending = await readAction(continuation, env);
+        if (pending?.type === 'pending') {
+          let result;
+          try {
+            result = await redeemWithSession(
+              { store, hash, token: handoff.token, identity: decodeJwt(handoff.token) },
+              pending.code
+            );
+          } catch (error) {
+            result = failure(error);
+          }
+          headers.append(
+            'Set-Cookie',
+            await actionCookie(request, env, {
+              type: 'result',
+              code: pending.code,
+              ...(await result.json()),
+            })
+          );
+        }
+        // Consuming the flow above makes the continuation a single attempt.
+        // Ordinary sign-in has no pending action and never redeems a code.
         return new Response(null, { status: 303, headers });
       } catch (error) {
         return failure(error, { 'Set-Cookie': clearState });
@@ -298,6 +393,7 @@ export function createRewardsHandlers({
 
     async redeem({ request, env }) {
       if (request.method !== 'POST') return methodNotAllowed('POST');
+      let selectedCode;
       try {
         requireReady(env);
         assertSameOrigin(request, env);
@@ -312,47 +408,15 @@ export function createRewardsHandlers({
         ) {
           throw new ApiError(400, 'Provide a reward code only.');
         }
+        selectedCode = body.code;
         const { store, hash, token, identity } = await requireSession(request, env);
-        const playerName = playerNameFor(identity);
-        const response = await fetchUpstream(`${REWARDS_ORIGIN}/codes/redeem-user`, {
-          method: 'POST',
-          redirect: 'manual',
-          signal: AbortSignal.timeout(10_000),
-          headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-          // The documented DTO accepts the login token explicitly as well as
-          // the Authorization header. Both stay entirely on the server.
-          body: JSON.stringify({ code: body.code, token }),
-        });
-        if (response.status === 401) {
-          await store.deleteSession(hash);
-          throw new ApiError(401, 'Rewards login expired. Sign in again.');
-        }
-        if (response.status === 400) {
-          const result = await response.json().catch(() => null);
-          const message = typeof result?.message === 'string' ? result.message : '';
-          if (
-            /already/i.test(message) &&
-            /redeem|claim|unlock|own|has|have|reward/i.test(message)
-          ) {
-            throw new ApiError(400, `${playerName} has already claimed this reward.`);
-          }
-          throw new ApiError(
-            400,
-            'This code could not be redeemed. It may be expired or already claimed.'
-          );
-        }
-        if (!response.ok)
-          throw new ApiError(
-            502,
-            'Rewards could not confirm redemption. Check the official site before retrying.'
-          );
-        // Never forward the upstream response, even on success.
-        return noStoreJson(
-          { message: `${playerName} redeemed this reward successfully.` },
-          200,
-          privateHeaders()
-        );
+        return await redeemWithSession({ store, hash, token, identity }, body.code);
       } catch (error) {
+        if (error instanceof ApiError && error.status === 401 && selectedCode) {
+          return failure(error, {
+            'Set-Cookie': await actionCookie(request, env, { type: 'pending', code: selectedCode }),
+          });
+        }
         return failure(error);
       }
     },

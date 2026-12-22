@@ -604,7 +604,13 @@ The callback verifies RS512, issuer `MinecraftAuth.me`, audience
 linked Minecraft and Twitch identities. An arbitrary callback token cannot create
 a session. Tokens are encrypted in D1 and sessions use hashed opaque IDs with an
 HttpOnly, SameSite=Lax cookie, Secure on HTTPS. Session lifetime is capped at the
-provider token expiry (ten minutes) and one hour. Login never submits a code.
+provider token expiry (ten minutes) and one hour. Ordinary sign-in never submits a code. If an explicit Redeem here request needs
+sign-in, an encrypted HttpOnly `vhr_rewards_action` cookie carries that request
+through the one-time login flow. The callback makes one redemption attempt after
+verifying login; its encrypted receipt is read and cleared by `GET /api/rewards/result`
+and displayed on the original home/codes card. Actions and receipts expire after
+ten minutes. Cancelled or expired login does not redeem, and refreshes do not
+retry a redemption. No code or authentication token is saved in browser storage.
 
 The [MinecraftAuth return contract](https://minecraftauth.me/developers/docs/access-requests)
 and [Rewards OpenAPI](https://rewards.vaulthunters.gg/openapi.json) describe these
@@ -617,8 +623,11 @@ exact origin, and a dedicated `REWARDS_TOKEN_ENCRYPTION_KEY` secret of at least
 24 characters. Missing configuration returns a clear availability error.
 
 The local migration and encryption key were configured on 22 December 2026.
-Local `APP_ORIGIN` is `http://127.0.0.1:8788`. Production configuration,
-remote migrations, and deployment remain pending.
+Local `APP_ORIGIN` is `http://127.0.0.1:8788`. Production login configuration
+and migration `0012_rewards_redemption.sql` were applied on 23 December 2026,
+followed by a Pages redeployment and a successful live Minecraft sign-in.
+Production `APP_ORIGIN` is `https://vh-rewards.massuus.com`; the production
+encryption secret is generated separately from the local development key.
 
 Focused tests cover signed mock tokens, state/replay protection, callback path
 handling, encrypted sessions, authorization checks and upstream failures:

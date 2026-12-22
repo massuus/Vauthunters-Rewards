@@ -4,6 +4,7 @@ import {
   bindCodeRedeemHandlers,
   fetchCodesData,
   isCodeExpired,
+  showLoginRedemptionResult,
 } from './special-pages/codes-page.js';
 
 let controller;
@@ -118,6 +119,11 @@ export function showHomeDashboard() {
       section.hidden = false;
       section.innerHTML = `<header class="home-sidebar__header"><h2>Available codes to redeem</h2></header>${active.map(renderHomeCodeReward).join('')}<a class="home-text-link" href="?codes">View all codes &rarr;</a>`;
       bindHomeCodeHandlers(section, signal);
+      void showLoginRedemptionResult(section, {
+        signal,
+        cardSelector: '.home-code-reward',
+        statusSelector: '[data-home-redeem-status]',
+      });
     })
     .catch(() => {});
 }
