@@ -1,10 +1,9 @@
-import { copyAndRedeemCode } from '../../utils/code-redemption.js';
-
 const CODES_QUERY_KEYWORDS = ['codes', 'code'];
 const CODES_DATA_URL = '/data/codes.json';
 const UNKNOWN_ITEM_IMAGE = '/img/unknown_item.png';
 
 let codesDataPromise = null;
+const unlockStatusVersions = new WeakMap();
 
 export function isCodeExpired(expiryDateString) {
   if (!expiryDateString) return false;
@@ -82,11 +81,12 @@ export function renderCodeCard(item, proxiedImageUrl, escapeHtml, isExpired = fa
   const expiredClass = isExpired ? ' codes-card--expired' : '';
 
   return `
-    <article class="codes-card${expiredClass}">
+    <article class="codes-card${expiredClass}" data-code-id="${escapeHtml(item?.id || '')}">
       <div class="codes-card__art">${imagesHtml}</div>
       <div class="codes-card__body">
         <div class="codes-card__meta">
           <span class="codes-card__status${isExpired ? ' codes-card__status--expired' : ''}">${isExpired ? 'Expired' : 'Available now'}</span>
+          <span class="codes-card__unlocked" data-code-unlocked hidden>&#10003; Already unlocked</span>
           ${safeExpiry ? `<span class="codes-card__expiry">${expiryLabel} ${safeExpiry}</span>` : ''}
         </div>
         <h3>${safeName}</h3>
@@ -94,13 +94,102 @@ export function renderCodeCard(item, proxiedImageUrl, escapeHtml, isExpired = fa
         ${safeVodUrl ? `<a class="codes-card__vod" href="${safeVodUrl}" target="_blank" rel="noopener">Watch the reward stream <span aria-hidden="true">&#8599;</span></a>` : ''}
         <div class="codes-card__reveal-row">
           <button class="codes-card__reveal" type="button" data-code="${safeCode}" aria-expanded="false">Reveal code</button>
-          <button class="codes-card__copy" type="button" data-copy-code="${safeCode}" hidden>Copy &amp; redeem</button>
+          ${!isExpired ? `<span class="codes-card__redeem-wrap" data-redeem-tooltip><button class="codes-card__redeem" type="button" data-redeem-code="${safeCode}">Redeem here</button></span>` : ''}
         </div>
         <code class="codes-card__code" data-code-value hidden aria-live="polite"></code>
         <span class="codes-card__copy-status" role="status"></span>
       </div>
     </article>
   `;
+}
+
+export async function loadCodeUnlockStatus(resultContainer, codes, { signal } = {}) {
+  const account = resultContainer.querySelector('[data-codes-account]');
+  if (!account || signal?.aborted) return;
+  const version = (unlockStatusVersions.get(resultContainer) || 0) + 1;
+  unlockStatusVersions.set(resultContainer, version);
+  const isCurrent = () => !signal?.aborted && unlockStatusVersions.get(resultContainer) === version;
+  try {
+    const response = await fetch('/api/rewards/status', {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      signal,
+    });
+    if (!isCurrent()) return;
+    if (response.status === 401) {
+      resultContainer.querySelectorAll('[data-code-id]').forEach((card) => {
+        card.classList.remove('codes-card--unlocked');
+        card.querySelector('[data-code-unlocked]').hidden = true;
+        const button = card.querySelector('[data-redeem-code]');
+        if (button) {
+          button.dataset.rewardUnlocked = 'false';
+          button.disabled = button.getAttribute('aria-busy') === 'true';
+          button.textContent = 'Redeem here';
+          button.title = '';
+        }
+        const tooltip = card.querySelector('[data-redeem-tooltip]');
+        if (tooltip) tooltip.title = '';
+      });
+      account.innerHTML =
+        '<a href="/api/auth/rewards/login">Sign in with Minecraft</a> to see unlocked rewards.';
+      return;
+    }
+    const result = await response.json();
+    if (!isCurrent()) return;
+    if (!response.ok || !Array.isArray(result.unlockedSets))
+      throw new Error('Unlock status unavailable');
+    const name = /^[a-z0-9_]{1,16}$/i.test(result.playerName || '') ? result.playerName : null;
+    account.innerHTML = `Signed in as ${name ? `<a href="/?${encodeURIComponent(name)}">${name}</a>` : 'your Minecraft account'}. <button type="button" class="codes-page__logout" data-codes-logout>Log out</button> <span data-logout-status role="status"></span>`;
+    account.querySelector('[data-codes-logout]').addEventListener(
+      'click',
+      async (event) => {
+        const button = event.currentTarget;
+        if (button.disabled || signal?.aborted) return;
+        button.disabled = true;
+        unlockStatusVersions.set(resultContainer, version + 1);
+        try {
+          const response = await fetch('/api/auth/rewards/logout', {
+            method: 'POST',
+            credentials: 'same-origin',
+            cache: 'no-store',
+            signal,
+            headers: { 'x-rewards-request': '1' },
+          });
+          if (!response.ok) throw new Error('Logout failed');
+          if (!signal?.aborted) await loadCodeUnlockStatus(resultContainer, codes, { signal });
+        } catch {
+          if (!signal?.aborted) {
+            account.querySelector('[data-logout-status]').textContent =
+              'Could not log out. Please try again.';
+            button.disabled = false;
+          }
+        }
+      },
+      { signal }
+    );
+    const unlockedSets = new Set(result.unlockedSets);
+    const codeById = new Map(codes.map((code) => [code.id, code]));
+    resultContainer.querySelectorAll('[data-code-id]').forEach((card) => {
+      const code = codeById.get(card.dataset.codeId);
+      if (!code) return;
+      const setIds = code.rewardSetIds || [code.id];
+      const unlocked = setIds.length > 0 && setIds.every((id) => unlockedSets.has(id));
+      card.classList.toggle('codes-card--unlocked', unlocked);
+      card.querySelector('[data-code-unlocked]').hidden = !unlocked;
+      const button = card.querySelector('[data-redeem-code]');
+      if (button) {
+        button.textContent = unlocked ? 'Already unlocked' : 'Redeem here';
+        button.dataset.rewardUnlocked = String(unlocked);
+        button.disabled = unlocked || button.getAttribute('aria-busy') === 'true';
+        button.title = unlocked ? `${result.playerName} has already redeemed this reward.` : '';
+        const tooltip = card.querySelector('[data-redeem-tooltip]');
+        if (tooltip) tooltip.title = button.title;
+      }
+    });
+  } catch {
+    if (isCurrent())
+      account.textContent = 'Unlocked reward status is unavailable. You can still redeem codes.';
+  }
 }
 
 export function bindCodeRevealHandlers(resultContainer) {
@@ -113,8 +202,6 @@ export function bindCodeRevealHandlers(resultContainer) {
       if (!readout) return;
       const isHidden = readout.hasAttribute('hidden');
       button.setAttribute('aria-expanded', String(isHidden));
-      const copyButton = parentCard.querySelector('.codes-card__copy');
-      if (copyButton) copyButton.hidden = !isHidden;
       parentCard.querySelector('.codes-card__copy-status').textContent = '';
 
       if (isHidden) {
@@ -130,16 +217,59 @@ export function bindCodeRevealHandlers(resultContainer) {
   });
 }
 
-export function bindCodeCopyHandlers(resultContainer) {
-  resultContainer.querySelectorAll('[data-copy-code]').forEach((button) => {
-    button.addEventListener('click', async () => {
-      const status = button.closest('.codes-card').querySelector('.codes-card__copy-status');
-      try {
-        status.textContent = await copyAndRedeemCode(button.getAttribute('data-copy-code'));
-      } catch {
-        status.textContent = 'Copy unavailable. Select and copy the code above.';
-      }
-    });
+export function bindCodeRedeemHandlers(
+  resultContainer,
+  {
+    signal,
+    cardSelector = '.codes-card',
+    statusSelector = '.codes-card__copy-status',
+    returnTo,
+    onResult,
+  } = {}
+) {
+  resultContainer.querySelectorAll('[data-redeem-code]').forEach((button) => {
+    button.addEventListener(
+      'click',
+      async () => {
+        if (button.disabled || signal?.aborted) return;
+        const card = button.closest(cardSelector);
+        const status = card.querySelector(statusSelector);
+        button.disabled = true;
+        button.setAttribute('aria-busy', 'true');
+        status.textContent = 'Checking redemption…';
+        try {
+          const response = await fetch('/api/rewards/redeem', {
+            method: 'POST',
+            credentials: 'same-origin',
+            cache: 'no-store',
+            signal,
+            headers: { 'content-type': 'application/json', 'x-rewards-request': '1' },
+            body: JSON.stringify({ code: button.getAttribute('data-redeem-code') }),
+          });
+          if (signal?.aborted) return;
+          if (response.status === 401) {
+            // A login return does not automatically submit a redemption.
+            const loginUrl =
+              returnTo === '/' ? '/api/auth/rewards/login?returnTo=%2F' : '/api/auth/rewards/login';
+            window.location.assign(loginUrl);
+            return;
+          }
+          const result = await response.json();
+          if (signal?.aborted) return;
+          status.textContent = response.ok
+            ? result.message || 'Code redeemed successfully.'
+            : result.error || 'Redemption is unavailable. Please try again.';
+          onResult?.();
+        } catch {
+          if (signal?.aborted) return;
+          status.textContent = 'Redemption could not be confirmed. Please try again.';
+        } finally {
+          button.disabled = button.dataset?.rewardUnlocked === 'true';
+          button.removeAttribute('aria-busy');
+        }
+      },
+      { signal }
+    );
   });
 }
 
@@ -239,14 +369,19 @@ export async function renderCodesPage(
           <h2 class="codes-page__title">Reward codes</h2>
           <a class="codes-page__redeem-btn" href="https://companions.vaulthunters.gg/redeem" target="_blank" rel="noopener">Redeem a code <span aria-hidden="true">&#8599;</span></a>
         </header>
+        <p class="codes-page__account" data-codes-account role="status">Checking unlocked rewards…</p>
         ${mainContent}
-        <p class="codes-page__footnote">Codes are redeemed on the official Vault Hunters companion site. Expired codes are kept here as a reward archive.</p>
+        <p class="codes-page__footnote">Sign in with Minecraft to redeem here. Expired codes are kept here as a reward archive.</p>
       </section>
     `;
 
     bindCodeRevealHandlers(resultContainer);
-    bindCodeCopyHandlers(resultContainer);
+    const refreshUnlocks = () => {
+      void loadCodeUnlockStatus(resultContainer, codes, { signal });
+    };
+    bindCodeRedeemHandlers(resultContainer, { signal, onResult: refreshUnlocks });
     bindExpiredCodesToggle(resultContainer);
+    refreshUnlocks();
     updateQueryString(CODES_QUERY_KEYWORDS[0]);
   } catch (error) {
     if (signal?.aborted) return;

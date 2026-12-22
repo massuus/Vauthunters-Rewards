@@ -2,88 +2,121 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
-import { copyAndRedeemCode } from '../public/js/utils/code-redemption.js';
+import { bindCodeRedeemHandlers } from '../public/js/components/special-pages/codes-page.js';
 
-test('home code actions appear on reveal, copy with feedback, and disappear on hide', async (t) => {
+test('home redemption shares pending, login, feedback, and navigation cancellation behavior', async (t) => {
   const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
-  const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
-  let opened;
-  const tab = {
-    location: {
-      replace: (url) => {
-        opened = url;
-      },
-    },
-    close() {},
-  };
-  Object.defineProperty(globalThis, 'window', { configurable: true, value: { open: () => tab } });
-  t.after(() => {
-    if (originalWindow) Object.defineProperty(globalThis, 'window', originalWindow);
-    else delete globalThis.window;
-    if (originalNavigator) Object.defineProperty(globalThis, 'navigator', originalNavigator);
-    else delete globalThis.navigator;
-  });
-  let copied;
-  const context = vm.createContext({
-    copyAndRedeemCode,
-    escapeHtml: (value) => value,
-    proxiedImageUrl: (value) => value,
-    navigator: {
-      clipboard: {
-        async writeText(value) {
-          copied = value;
+  let destination;
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: {
+      location: {
+        assign: (url) => {
+          destination = url;
         },
       },
     },
   });
-  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: context.navigator });
+  t.after(() => {
+    if (originalWindow) Object.defineProperty(globalThis, 'window', originalWindow);
+    else delete globalThis.window;
+  });
+  const status = { textContent: '' };
+  const readout = { hidden: true, textContent: '' };
+  const actions = { hidden: true };
+  const reveal = { setAttribute() {}, addEventListener() {} };
+  const elements = {
+    '[data-home-redeem-status]': status,
+    '[data-home-code-value]': readout,
+    '[data-home-code-actions]': actions,
+    '[data-home-reveal-code]': reveal,
+  };
+  const card = { querySelector: (selector) => elements[selector] };
+  const button = {
+    disabled: false,
+    closest: (selector) => {
+      assert.equal(selector, '.home-code-reward');
+      return card;
+    },
+    getAttribute: () => 'Linahun-LCL2',
+    setAttribute() {},
+    removeAttribute() {},
+    addEventListener(_type, callback) {
+      this.click = callback;
+    },
+  };
+  const context = vm.createContext({ bindCodeRedeemHandlers });
   const source = await readFile(
     new URL('../public/js/components/home-dashboard.js', import.meta.url),
     'utf8'
   );
   vm.runInContext(source.replace(/^import[\s\S]*?;\s*/gm, '').replaceAll('export ', ''), context);
-  const html = context.renderHomeCodeReward({ code: 'test-code', name: 'Test' });
-  assert.match(html, /data-home-code-actions hidden/);
-  assert.match(html, /https:\/\/companions\.vaulthunters\.gg\/redeem/);
-  const readout = { hidden: true, textContent: '' };
-  const actions = { hidden: true };
-  const status = { textContent: '' };
-  const elements = {
-    '[data-home-code-value]': readout,
-    '[data-home-code-actions]': actions,
-    '[data-home-copy-status]': status,
-  };
-  const card = { querySelector: (selector) => elements[selector] };
-  const makeButton = () => ({
-    closest: () => card,
-    getAttribute: () => 'test-code',
-    setAttribute(name, value) {
-      this[name] = value;
+  const controller = new AbortController();
+  context.bindHomeCodeHandlers(
+    {
+      querySelectorAll: (selector) => (selector === '[data-redeem-code]' ? [button] : []),
     },
-    addEventListener(_type, callback) {
-      this.click = callback;
-    },
+    controller.signal
+  );
+  let finish;
+  const requests = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    requests.push({ url, init });
+    return new Promise((resolve) => {
+      finish = resolve;
+    });
   });
-  const reveal = makeButton();
-  const copy = makeButton();
-  context.bindHomeCodeHandlers({
-    querySelectorAll: (selector) => [selector === '[data-home-reveal-code]' ? reveal : copy],
-  });
-  reveal.click();
-  assert.equal(actions.hidden, false);
-  assert.equal(readout.textContent, 'test-code');
-  await copy.click();
-  assert.equal(copied, 'test-code');
-  assert.match(status.textContent, /Code copied/);
-  assert.equal(opened, 'https://companions.vaulthunters.gg/redeem');
-  context.navigator.clipboard.writeText = async () => {
-    throw new Error('Denied');
-  };
-  await copy.click();
-  assert.match(status.textContent, /Select and copy/);
-  reveal.click();
+  const pending = button.click();
+  await button.click();
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].url, '/api/rewards/redeem');
+  assert.deepEqual(JSON.parse(requests[0].init.body), { code: 'Linahun-LCL2' });
+  assert.equal(requests[0].init.signal, controller.signal);
+  assert.equal(button.disabled, true);
   assert.equal(actions.hidden, true);
   assert.equal(readout.hidden, true);
-  assert.equal(status.textContent, '');
-  assert.equal(reveal['aria-expanded'], 'false');
+  assert.equal(readout.textContent, '');
+  finish(Response.json({ message: 'TestPlayer redeemed this reward successfully.' }));
+  await pending;
+  assert.equal(status.textContent, 'TestPlayer redeemed this reward successfully.');
+  assert.equal(button.disabled, false);
+  const login = button.click();
+  finish(Response.json({}, { status: 401 }));
+  await login;
+  assert.equal(destination, '/api/auth/rewards/login?returnTo=%2F');
+  destination = null;
+  const failed = button.click();
+  finish(Response.json({ error: 'TestPlayer has already claimed this reward.' }, { status: 400 }));
+  await failed;
+  assert.equal(status.textContent, 'TestPlayer has already claimed this reward.');
+  const abandoned = button.click();
+  const pendingStatus = status.textContent;
+  controller.abort();
+  finish(Response.json({}, { status: 401 }));
+  await abandoned;
+  assert.equal(destination, null);
+  assert.equal(status.textContent, pendingStatus);
+});
+
+test('home reward cards offer redemption without reveal or manual code controls', async () => {
+  const context = vm.createContext({
+    escapeHtml: (value) => value,
+    proxiedImageUrl: (value) => value,
+  });
+  const source = await readFile(
+    new URL('../public/js/components/home-dashboard.js', import.meta.url),
+    'utf8'
+  );
+  vm.runInContext(source.replace(/^import[\s\S]*?;\s*/gm, '').replaceAll('export ', ''), context);
+  const html = context.renderHomeCodeReward({
+    code: 'test-code',
+    name: 'Test',
+    vodUrl: 'https://www.twitch.tv/videos/123',
+  });
+  assert.match(html, /data-redeem-code="test-code">Redeem here/);
+  assert.match(html, /Go to stream/);
+  assert.doesNotMatch(
+    html,
+    /Show code|Copy &amp; redeem|Redeem code|data-home-reveal-code|data-home-code-value|data-home-code-actions/
+  );
 });

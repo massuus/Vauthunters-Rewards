@@ -391,6 +391,48 @@ curl -X POST https://your-site.example/api/leaderboard-refresh \
 
 Run this multiple times (e.g. offsets `0`, `200`, `400`) to seed ~500 players.
 
+### Weekly refresh of known players
+
+The existing snapshot Worker also starts an unlocked-set count refresh every Monday
+at **02:00 UTC** (`0 2 * * MON`, 03:00 Amsterdam in winter / 04:00 in summer).
+See [Cloudflare Cron Triggers](https://developers.cloudflare.com/workers/configuration/cron-triggers/)
+and [Durable Object alarms](https://developers.cloudflare.com/durable-objects/api/alarms/)
+for the scheduling mechanisms.
+It scans players already present in `leaderboard_players`; it does not crawl the
+Armory or discover new accounts. Existing player lookups continue to update entries.
+
+- Each Durable Object alarm handles at most **5 players**, sequentially, with
+  **2 seconds between requests** and at least **60 seconds between batches**.
+- Progress and the next allowed attempt are persisted, so restarts and duplicate
+  schedule deliveries do not start concurrent scans or reset the rate limit.
+- Failed lookups retain their previous counts and are retried up to twice later,
+  with a minimum 15-minute cooldown. HTTP `Retry-After` is respected. Authentication
+  failures or six consecutive service failures stop the scan; an unfinished run
+  also stops after six days. The following week's scan starts afresh.
+- Malformed responses cannot clear counts. Concurrent player lookups take
+  precedence over background writes. Unchanged counts do not cause database writes.
+- This job refreshes set counts only. Names, supporter tiers, and companion
+  statistics retain their existing update paths. The 15-minute publisher makes
+  changed rankings visible as the scan progresses.
+
+The **snapshot Worker** needs its own `REWARDS_API_KEY` secret, in addition to the
+Pages application's copy. Configure it using Cloudflare's secret input, never a
+committed config value:
+
+```bash
+npx --yes wrangler@4.131.0 secret put REWARDS_API_KEY --config workers/leaderboard-snapshots/wrangler.jsonc
+npm run snapshots:deploy
+```
+
+The `secret put` command changes the deployed Worker immediately; run it as part of
+the intended production rollout. No additional D1 or Durable Object migration is
+needed: the job uses the publisher's existing SQLite-backed Durable Object storage.
+Worker logs emit `weekly-rewards-refresh` progress/completion summaries. Test the
+weekly trigger locally with `npm run snapshots:dev` and
+`/__scheduled?cron=0%202%20*%20*%20MON`, using an isolated local database and a test
+API transport when exercising nonempty batches. Never run a live bulk refresh as
+part of the automated test suite.
+
 ### Authentication and retired mining API
 
 - `GET /api/auth/me` returns the current administrator session and CSRF token.
@@ -523,3 +565,73 @@ ISC License. See `package.json` for details.
 ## Disclaimer
 
 This tool is fan‑made and for fun. It uses the [vaulthunters.gg](https://vaulthunters.gg/) APIs and images from [wiki.vaulthunters.gg](https://wiki.vaulthunters.gg/). There’s no guarantee of continued support.
+
+## Rewards code redemption
+
+The codes page shows Unlocked badges for rewards owned by the signed-in Minecraft
+account and disables their redeem buttons. Visitors can sign in to load this
+status. GET `/api/rewards/status` reads only the server-verified account and
+returns its Minecraft name and unlocked set IDs with no-store caching. Status
+refreshes after redemption. Legacy codes use explicit rewardSetIds mappings.
+
+Active homepage cards offer **Redeem here**. On `/?codes`, visitors can also
+reveal a code manually. Clicking Redeem here shows only redemption
+feedback and never reveals additional code controls. Feedback identifies the
+signed-in Minecraft username.
+Redeem here starts Minecraft login when the visitor has no Rewards session.
+After returning, the visitor clicks the reward again to redeem it. Homepage logins
+return home, while codes-page logins return to `/?codes`. Only these two local
+return destinations are supported. Both screens use the same redemption handler.
+
+Pages Functions own these routes, covered by `/api/*` in `_routes.json`:
+
+- `GET /api/auth/rewards/login` creates one-use, ten-minute state and sends the
+  visitor to Rewards `/connect/login?redirect=?`.
+- `GET /api/auth/rewards/callback/<state>` validates the browser-bound state,
+  consumes it atomically, and verifies the returned MinecraftAuth JWT using
+  `jose` and the public key from `https://minecraftauth.me/rsa`.
+- `POST /api/rewards/redeem` accepts only `{ "code": "?" }` from the browser,
+  checks Origin and `X-Rewards-Request: 1`, and posts the code and server-held
+  token to Rewards `/codes/redeem-user` using its documented DTO.
+
+A controlled browser login on 22 December 2026 confirmed that Rewards appends
+`?token=<jwt>` to the external return URL. Existing query parameters are therefore
+unsuitable for login state. The callback puts state in its path so the provider's
+appended query works. The token is handled by the Function, never frontend code.
+
+The callback verifies RS512, issuer `MinecraftAuth.me`, audience
+`daNIp4ZTaMqgcS8b` (the application used by Rewards), issue time, expiry, and
+linked Minecraft and Twitch identities. An arbitrary callback token cannot create
+a session. Tokens are encrypted in D1 and sessions use hashed opaque IDs with an
+HttpOnly, SameSite=Lax cookie, Secure on HTTPS. Session lifetime is capped at the
+provider token expiry (ten minutes) and one hour. Login never submits a code.
+
+The [MinecraftAuth return contract](https://minecraftauth.me/developers/docs/access-requests)
+and [Rewards OpenAPI](https://rewards.vaulthunters.gg/openapi.json) describe these
+interfaces. Credentials are excluded from application responses and error messages.
+Auth and Rewards routes bypass service-worker caching and return no-store.
+
+Apply `migrations/0012_rewards_redemption.sql` to the app database selected by
+`MINING_DB` or `LEADERBOARD_DB`. Configure `APP_ORIGIN` to match the browser's
+exact origin, and a dedicated `REWARDS_TOKEN_ENCRYPTION_KEY` secret of at least
+24 characters. Missing configuration returns a clear availability error.
+
+The local migration and encryption key were configured on 22 December 2026.
+Local `APP_ORIGIN` is `http://127.0.0.1:8788`. Production configuration,
+remote migrations, and deployment remain pending.
+
+Focused tests cover signed mock tokens, state/replay protection, callback path
+handling, encrypted sessions, authorization checks and upstream failures:
+
+`node --import ./tests/register-json-loader.mjs --test tests/rewards-redemption.test.js tests/codes-page.test.js`
+
+Live browser testing confirmed Minecraft login, encrypted session creation,
+and authenticated redemption requests. A private browser window signed in to a
+second Minecraft account redeemed Linahun-LCL2 successfully with HTTP 200. A
+read-only Rewards profile lookup confirmed the Pride Keepers Wand is unlocked
+on that second account. The already-claimed case was also tested on the first
+account and displays a fixed already-claimed message.
+
+Cloudflare fetch requires manual redirect handling. Both upstream requests use
+redirect: manual and reject unsuccessful responses. Duplicate browser callback
+loads return safely to the codes page without creating another session.

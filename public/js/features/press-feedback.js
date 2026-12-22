@@ -8,6 +8,7 @@ const PRESSABLE_SELECTOR = [
   '.search .recent-item',
   '.codes-card__vod',
   '.codes-card__reveal',
+  '[data-redeem-code]',
   '.codes-page__redeem-btn',
   '.pwa-install-button',
 ].join(', ');

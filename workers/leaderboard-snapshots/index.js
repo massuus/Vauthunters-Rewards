@@ -1,7 +1,16 @@
 import { DurableObject } from 'cloudflare:workers';
 import { publishSnapshots, pruneSnapshots } from './publish.js';
+import { createWeeklyRefresh, WEEKLY_REFRESH_CRON } from './weekly-refresh.js';
 
 export class SnapshotPublisher extends DurableObject {
+  async startWeeklyRefresh() {
+    return createWeeklyRefresh(this.ctx.storage, this.env).start();
+  }
+
+  async alarm() {
+    await createWeeklyRefresh(this.ctx.storage, this.env).alarm();
+  }
+
   async refresh() {
     const token = crypto.randomUUID();
     const acquired = await this.ctx.storage.transaction(async (transaction) => {
@@ -26,7 +35,9 @@ export class SnapshotPublisher extends DurableObject {
 }
 
 export default {
-  async scheduled(_event, env) {
-    await env.PUBLISHER.getByName('leaderboards').refresh();
+  async scheduled(event, env) {
+    const publisher = env.PUBLISHER.getByName('leaderboards');
+    if (event.cron === WEEKLY_REFRESH_CRON) await publisher.startWeeklyRefresh();
+    else await publisher.refresh();
   },
 };

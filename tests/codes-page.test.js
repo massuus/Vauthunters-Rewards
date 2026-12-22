@@ -3,8 +3,76 @@ import assert from 'node:assert/strict';
 import {
   renderCodeCard,
   bindCodeRevealHandlers,
-  bindCodeCopyHandlers,
+  bindCodeRedeemHandlers,
+  loadCodeUnlockStatus,
 } from '../public/js/components/special-pages/codes-page.js';
+
+test('unlocked cards include legacy code mappings and refresh after claiming', async (t) => {
+  const logout = {
+    addEventListener(_type, callback) {
+      this.click = callback;
+    },
+  };
+  const account = { textContent: '', innerHTML: '', querySelector: () => logout };
+  const cards = ['wand', 'day1', 'unclaimed'].map((id) => {
+    const badge = { hidden: true };
+    const button = { dataset: {}, disabled: false, getAttribute: () => null };
+    return {
+      dataset: { codeId: id },
+      classList: { toggle() {}, remove() {} },
+      badge,
+      button,
+      querySelector: (selector) => (selector === '[data-code-unlocked]' ? badge : button),
+    };
+  });
+  const root = { querySelector: () => account, querySelectorAll: () => cards };
+  const codes = [
+    { id: 'wand' },
+    { id: 'day1', rewardSetIds: ['green_christmas_hat'] },
+    { id: 'unclaimed' },
+  ];
+  t.mock.method(globalThis, 'fetch', async (_url, init) => {
+    assert.equal(init.cache, 'no-store');
+    return Response.json({
+      playerName: 'TestPlayer',
+      unlockedSets: ['wand', 'green_christmas_hat'],
+    });
+  });
+  await loadCodeUnlockStatus(root, codes);
+  assert.match(account.innerHTML, /href="\/\?TestPlayer">TestPlayer<\/a>/);
+  assert.match(account.innerHTML, /Log out/);
+  assert.equal(cards[0].button.textContent, 'Already unlocked');
+  assert.deepEqual(
+    cards.map((card) => card.badge.hidden),
+    [false, false, true]
+  );
+  assert.deepEqual(
+    cards.map((card) => card.button.disabled),
+    [true, true, false]
+  );
+  assert.equal(cards[0].button.title, 'TestPlayer has already redeemed this reward.');
+  assert.equal(cards[2].button.title, '');
+  globalThis.fetch = async () =>
+    Response.json({
+      playerName: 'TestPlayer',
+      unlockedSets: ['wand', 'green_christmas_hat', 'unclaimed'],
+    });
+  await loadCodeUnlockStatus(root, codes);
+  assert.equal(cards[2].badge.hidden, false);
+  assert.equal(cards[2].button.disabled, true);
+  globalThis.fetch = async (url, init) => {
+    if (url === '/api/auth/rewards/logout') {
+      assert.equal(init.method, 'POST');
+      assert.equal(init.headers['x-rewards-request'], '1');
+      return Response.json({ message: 'Signed out.' });
+    }
+    return Response.json({}, { status: 401 });
+  };
+  await logout.click({ currentTarget: logout });
+  assert.ok(cards.every((card) => card.badge.hidden && !card.button.disabled));
+  assert.ok(cards.every((card) => card.button.textContent === 'Redeem here'));
+  assert.match(account.innerHTML, /Sign in with Minecraft/);
+});
 
 test('reward cards omit missing videos and distinguish expired rewards', () => {
   const item = {
@@ -21,7 +89,8 @@ test('reward cards omit missing videos and distinguish expired rewards', () => {
   assert.match(active, /Available now/);
   assert.match(active, /Claim by 24-12-2026/);
   assert.doesNotMatch(active, /href="#"|Watch the reward stream/);
-  assert.match(active, /data-copy-code="iskall85-avpn" hidden/);
+  assert.doesNotMatch(active, /data-copy-code|Copy &amp; redeem/);
+  assert.match(active, /data-redeem-code="iskall85-avpn">Redeem here/);
   const expired = renderCodeCard(
     { ...item, vodUrl: 'https://www.twitch.tv/videos/123' },
     (value) => value,
@@ -31,35 +100,80 @@ test('reward cards omit missing videos and distinguish expired rewards', () => {
   assert.match(expired, /Expired on 24-12-2026/);
   assert.match(expired, /Watch the reward stream/);
   assert.doesNotMatch(expired, /Available now/);
+  assert.doesNotMatch(expired, /data-redeem-code|Redeem here/);
 });
 
-test('reveal, hide, and copy controls keep their state and report clipboard failure', async (t) => {
-  const original = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
-  let opened;
-  let closed = false;
+test('Redeem here posts only the code, prevents duplicate clicks without revealing code controls', async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+  });
+  const status = { textContent: '' };
+  const copy = { hidden: true };
+  const readout = { hidden: true, textContent: '', removeAttribute() {} };
+  const reveal = { setAttribute() {} };
+  const elements = {
+    '.codes-card__copy': copy,
+    '[data-code-value]': readout,
+    '.codes-card__reveal': reveal,
+    '.codes-card__copy-status': status,
+  };
+  const card = { querySelector: (selector) => elements[selector] };
+  const button = {
+    disabled: false,
+    closest: () => card,
+    getAttribute: () => 'iskall85-avpn',
+    setAttribute() {},
+    removeAttribute() {},
+    addEventListener(_type, callback) {
+      this.click = callback;
+    },
+  };
+  let resolve;
+  let calls = 0;
+  globalThis.fetch = async (url, init) => {
+    calls++;
+    assert.equal(url, '/api/rewards/redeem');
+    assert.equal(init.method, 'POST');
+    assert.equal(init.credentials, 'same-origin');
+    assert.equal(init.headers['x-rewards-request'], '1');
+    assert.deepEqual(JSON.parse(init.body), { code: 'iskall85-avpn' });
+    return new Promise((done) => {
+      resolve = done;
+    });
+  };
+  bindCodeRedeemHandlers({ querySelectorAll: () => [button] });
+  const pending = button.click();
+  await button.click();
+  assert.equal(calls, 1);
+  assert.equal(copy.hidden, true);
+  assert.equal(readout.textContent, '');
+  assert.equal(readout.hidden, true);
+  assert.equal(button.disabled, true);
+  resolve(
+    new Response(JSON.stringify({ error: 'Redemption is temporarily unavailable.' }), {
+      status: 503,
+    })
+  );
+  await pending;
+  assert.match(status.textContent, /temporarily unavailable/);
+  assert.equal(button.disabled, false);
+  globalThis.fetch = async () => {
+    throw new Error('Offline');
+  };
+  await button.click();
+  assert.match(status.textContent, /could not be confirmed/);
+  globalThis.fetch = async () => new Response('{}');
+  await button.click();
+  assert.match(status.textContent, /successfully/);
   const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  let destination;
   Object.defineProperty(globalThis, 'window', {
     configurable: true,
     value: {
-      open: () => ({
-        location: {
-          replace: (url) => {
-            opened = url;
-          },
-        },
-        close: () => {
-          closed = true;
-        },
-      }),
-    },
-  });
-  let copied;
-  Object.defineProperty(globalThis, 'navigator', {
-    configurable: true,
-    value: {
-      clipboard: {
-        async writeText(value) {
-          copied = value;
+      location: {
+        assign: (url) => {
+          destination = url;
         },
       },
     },
@@ -67,9 +181,14 @@ test('reveal, hide, and copy controls keep their state and report clipboard fail
   t.after(() => {
     if (originalWindow) Object.defineProperty(globalThis, 'window', originalWindow);
     else delete globalThis.window;
-    if (original) Object.defineProperty(globalThis, 'navigator', original);
-    else delete globalThis.navigator;
   });
+  globalThis.fetch = async () => new Response('{}', { status: 401 });
+  await button.click();
+  assert.equal(destination, '/api/auth/rewards/login');
+  assert.equal(copy.hidden, true);
+});
+
+test('manual reveal toggles the code without copy controls', () => {
   const status = { textContent: '' };
   const readout = {
     hidden: true,
@@ -84,44 +203,26 @@ test('reveal, hide, and copy controls keep their state and report clipboard fail
       this.hidden = true;
     },
   };
-  const buttons = ['reveal', 'copy'].map(() => ({
-    hidden: true,
+  const card = {
+    querySelector: (selector) => (selector === '[data-code-value]' ? readout : status),
+  };
+  const button = {
     getAttribute: () => 'iskall85-avpn',
+    closest: () => card,
     setAttribute(name, value) {
       this[name] = value;
     },
     addEventListener(_type, callback) {
       this.click = callback;
     },
-    closest: () => card,
-  }));
-  const card = {
-    querySelector(selector) {
-      if (selector === '[data-code-value]') return readout;
-      return selector === '.codes-card__copy' ? buttons[1] : status;
-    },
   };
-  const root = {
-    querySelectorAll: (selector) => [buttons[selector === '.codes-card__reveal' ? 0 : 1]],
-  };
-  bindCodeRevealHandlers(root);
-  bindCodeCopyHandlers(root);
-  buttons[0].click();
+  bindCodeRevealHandlers({ querySelectorAll: () => [button] });
+  button.click();
+  assert.equal(readout.hidden, false);
   assert.equal(readout.textContent, 'iskall85-avpn');
-  assert.equal(buttons[1].hidden, false);
-  assert.equal(buttons[0]['aria-expanded'], 'true');
-  await buttons[1].click();
-  assert.equal(copied, 'iskall85-avpn');
-  assert.match(status.textContent, /Code copied/);
-  assert.equal(opened, 'https://companions.vaulthunters.gg/redeem');
-  navigator.clipboard.writeText = async () => {
-    throw new Error('Denied');
-  };
-  await buttons[1].click();
-  assert.match(status.textContent, /Select and copy/);
-  assert.equal(closed, true);
-  buttons[0].click();
+  assert.equal(button['aria-expanded'], 'true');
+  button.click();
   assert.equal(readout.hidden, true);
-  assert.equal(buttons[1].hidden, true);
-  assert.equal(status.textContent, '');
+  assert.equal(readout.textContent, '');
+  assert.equal(button['aria-expanded'], 'false');
 });

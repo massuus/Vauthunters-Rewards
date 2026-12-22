@@ -405,19 +405,9 @@
 .home-code-reward__actions {
   margin-top: 0.65rem;
 }
-.home-code-reward__code {
-  display: block;
-  margin-top: 0.75rem;
-  padding: 0.65rem;
-  border-radius: 0.5rem;
-  background: rgba(0, 0, 0, 0.25);
-  color: var(--accent);
-  overflow-wrap: anywhere;
-  user-select: all;
-}
-.home-code-reward__actions[hidden],
-.home-code-reward__code[hidden] {
-  display: none;
+.home-code-reward [data-redeem-code]:disabled {
+  cursor: wait;
+  opacity: 0.65;
 }
 
 .special-page-heading-row {

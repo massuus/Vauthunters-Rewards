@@ -51,6 +51,7 @@
   },
   {
     "id": "iskall100",
+    "rewardSetIds": ["i85_100stream"],
     "name": "I85 100steam",
     "description": "This reward was to celebrate the 100th iskall85 stream since his return!",
     "vodUrl": "https://www.youtube.com/watch?v=d7vtIXRpYHA",
@@ -61,6 +62,7 @@
   },
   {
     "id": "day1",
+    "rewardSetIds": ["green_christmas_hat"],
     "name": "Green Christmas Hat",
     "description": "This is the first reward from the 12 Days of Dylan Christmas event on iskall85's streams!",
     "vodUrl": "https://www.youtube.com/watch?v=JlLVI3-oMAs",
@@ -71,6 +73,7 @@
   },
   {
     "id": "day3",
+    "rewardSetIds": ["i85_xmas_day3"],
     "name": "Santa Claus Dylan & Christmas Sword",
     "description": "This reward is from the third day of the Dylan Christmas event!",
     "vodUrl": "https://m.youtube.com/watch?v=CpGAGL-rycM",
@@ -81,6 +84,7 @@
   },
   {
     "id": "day4",
+    "rewardSetIds": ["xmas_dayfour_chest"],
     "name": "Gingerbread Chestplate",
     "description": "This is the reward for the 4th day of the Dylan Christmas event!",
     "vodUrl": "https://www.youtube.com/watch?v=8UkNJ50Sszc",
@@ -91,6 +95,7 @@
   },
   {
     "id": "day5",
+    "rewardSetIds": ["gingerbread_man"],
     "name": "Gingerbread Man",
     "description": "This is the reward for the 5th day of the Dylan Christmas event!",
     "vodUrl": "https://www.youtube.com/watch?v=3KIP4sYfWnE",
@@ -101,6 +106,7 @@
   },
   {
     "id": "day6",
+    "rewardSetIds": ["nutcracker_wand"],
     "name": "Nutcracker Wand",
     "description": "This is the reward for the 6th day of the Dylan Christmas event!",
     "vodUrl": "https://www.youtube.com/watch?v=aXvNCBUccDg",
@@ -111,6 +117,7 @@
   },
   {
     "id": "day8",
+    "rewardSetIds": ["christmas_fireplace"],
     "name": "Christmas Fireplace Shield",
     "description": "This is the reward for the 8th day of the Dylan Christmas event!",
     "vodUrl": "https://www.youtube.com/watch?v=GkHP-YsXvGc",
@@ -121,6 +128,7 @@
   },
   {
     "id": "day9",
+    "rewardSetIds": ["bumbo_frostoni"],
     "name": "Bumbo Frostoni",
     "description": "This is the reward for the 9th day of the Dylan Christmas event!",
     "vodUrl": "https://www.youtube.com/watch?v=_syzYlTmiXg",
@@ -131,6 +139,7 @@
   },
   {
     "id": "day10",
+    "rewardSetIds": ["snowman_helmet"],
     "name": "Snowman Helmet",
     "description": "This is the reward for the 10th day of the Dylan Christmas event!",
     "vodUrl": "https://www.youtube.com/watch?v=F0hxirTk0OY",
@@ -141,6 +150,7 @@
   },
   {
     "id": "day11",
+    "rewardSetIds": ["lost_christmas_axe"],
     "name": "Christmas Axe",
     "description": "This is the reward for the 11th day of the Dylan Christmas event!",
     "vodUrl": "https://www.youtube.com/watch?v=2Wo6Cgj3MME",
@@ -151,6 +161,7 @@
   },
   {
     "id": "day12",
+    "rewardSetIds": ["blueberry_turtle"],
     "name": "Sweet Turtle",
     "description": "This is the reward for the 12th day of the Dylan Christmas event!",
     "vodUrl": "https://www.youtube.com/watch?v=1UjC5h-aAUQ",

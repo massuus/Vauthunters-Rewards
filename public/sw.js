@@ -73,10 +73,11 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
-      // Enable navigation preload for faster navigations
+      // Preloading auth navigations can consume one-time callbacks before the
+      // browser receives their session cookie. Keep navigation requests single.
       try {
         if (self.registration.navigationPreload) {
-          await self.registration.navigationPreload.enable();
+          await self.registration.navigationPreload.disable();
         }
       } catch {}
 
@@ -124,6 +125,7 @@ self.addEventListener('fetch', (event) => {
   // response that varies by the user's session cookie.
   if (
     url.pathname.startsWith('/api/auth/') ||
+    url.pathname.startsWith('/api/rewards/') ||
     url.pathname.startsWith('/api/admin/') ||
     url.pathname.startsWith('/api/discord/') ||
     url.pathname.startsWith('/api/mining/submissions')

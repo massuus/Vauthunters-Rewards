@@ -1,7 +1,10 @@
 import { escapeHtml } from '../features/reward-utils.js';
-import { copyAndRedeemCode } from '../utils/code-redemption.js';
 import { proxiedImageUrl } from '../utils/dom-utils.js';
-import { fetchCodesData, isCodeExpired } from './special-pages/codes-page.js';
+import {
+  bindCodeRedeemHandlers,
+  fetchCodesData,
+  isCodeExpired,
+} from './special-pages/codes-page.js';
 
 let controller;
 let refreshTimer;
@@ -17,7 +20,7 @@ export function renderHomeCodeReward(code) {
     .join('');
   const streamUrl = code.vodUrl || code.streamUrl;
   const safeStream = /^https?:\/\//i.test(streamUrl || '') ? streamUrl : '';
-  return `<article class="home-code-reward"><div class="home-reward"><div class="home-code-reward__images">${artwork}</div><span><strong>${escapeHtml(code.name || 'Reward code')}</strong>${code.expires ? `<small>Claimable until ${escapeHtml(code.expires)}</small>` : ''}</span></div><div class="home-code-reward__actions">${safeStream ? `<a class="home-button" href="${escapeHtml(safeStream)}" target="_blank" rel="noopener">Go to stream</a>` : ''}<button class="home-button" type="button" data-home-reveal-code="${escapeHtml(code.code)}" aria-expanded="false">Show code</button></div><code class="home-code-reward__code" data-home-code-value hidden aria-live="polite"></code><div class="home-code-reward__actions" data-home-code-actions hidden><button class="home-button" type="button" data-home-copy-code="${escapeHtml(code.code)}">Copy &amp; redeem</button><a class="home-button" href="https://companions.vaulthunters.gg/redeem" target="_blank" rel="noopener">Redeem code</a></div><p class="home-code-reward__status" data-home-copy-status role="status"></p></article>`;
+  return `<article class="home-code-reward"><div class="home-reward"><div class="home-code-reward__images">${artwork}</div><span><strong>${escapeHtml(code.name || 'Reward code')}</strong>${code.expires ? `<small>Claimable until ${escapeHtml(code.expires)}</small>` : ''}</span></div><div class="home-code-reward__actions">${safeStream ? `<a class="home-button" href="${escapeHtml(safeStream)}" target="_blank" rel="noopener">Go to stream</a>` : ''}<button class="home-button" type="button" data-redeem-code="${escapeHtml(code.code)}">Redeem here</button></div><p class="home-code-reward__status" data-home-redeem-status role="status"></p></article>`;
 }
 
 export function hideHomeDashboard() {
@@ -120,39 +123,10 @@ export function showHomeDashboard() {
 }
 
 export function bindHomeCodeHandlers(section, signal) {
-  section.querySelectorAll('[data-home-reveal-code]').forEach((button) => {
-    button.addEventListener(
-      'click',
-      () => {
-        const card = button.closest('.home-code-reward');
-        const readout = card.querySelector('[data-home-code-value]');
-        const show = readout.hidden;
-        readout.textContent = show ? button.getAttribute('data-home-reveal-code') : '';
-        readout.hidden = !show;
-        card.querySelector('[data-home-code-actions]').hidden = !show;
-        card.querySelector('[data-home-copy-status]').textContent = '';
-        button.textContent = show ? 'Hide code' : 'Show code';
-        button.setAttribute('aria-expanded', String(show));
-      },
-      { signal }
-    );
-  });
-  section.querySelectorAll('[data-home-copy-code]').forEach((button) => {
-    button.addEventListener(
-      'click',
-      async () => {
-        const card = button.closest('.home-code-reward');
-        const status = card.querySelector('[data-home-copy-status]');
-        try {
-          const message = await copyAndRedeemCode(button.getAttribute('data-home-copy-code'));
-          if (!signal?.aborted && !card.querySelector('[data-home-code-value]').hidden)
-            status.textContent = message;
-        } catch {
-          if (!signal?.aborted && !card.querySelector('[data-home-code-value]').hidden)
-            status.textContent = 'Copy unavailable. Select and copy the code above.';
-        }
-      },
-      { signal }
-    );
+  bindCodeRedeemHandlers(section, {
+    signal,
+    cardSelector: '.home-code-reward',
+    statusSelector: '[data-home-redeem-status]',
+    returnTo: '/',
   });
 }
