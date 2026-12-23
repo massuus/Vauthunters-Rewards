@@ -45,7 +45,7 @@ export function showHomeDashboard() {
   const rewards = document.createElement('aside');
   rewards.className = 'home-sidebar home-sidebar--rewards';
   rewards.setAttribute('aria-label', 'Rewards');
-  rewards.innerHTML = `<section data-home-codes hidden></section><header class="home-sidebar__header"><span class="home-eyebrow">The latest additions</span><h2>New rewards</h2></header><div data-home-rewards><p class="home-empty">Loading rewards...</p></div><a class="home-button" href="?all">Explore all rewards</a>`;
+  rewards.innerHTML = `<p class="home-empty" data-home-rewards-loading>Loading rewards...</p><section data-home-codes hidden></section><section data-home-new-rewards hidden><header class="home-sidebar__header"><span class="home-eyebrow">The latest additions</span><h2>New rewards</h2></header><div data-home-rewards></div><a class="home-button" href="?all">Explore all rewards</a></section>`;
   main.append(live, rewards);
   const loadLive = async (url, target, official) => {
     try {
@@ -74,47 +74,55 @@ export function showHomeDashboard() {
   };
   refresh();
   refreshTimer = setInterval(refresh, 60000);
-  void Promise.all([
-    fetch('/api/sets?source=rewards', { signal }).then((response) => {
-      if (!response.ok) throw new Error('Rewards API unavailable');
-      return response.json();
-    }),
-    fetch('/data/set-art.json', { signal }).then((response) => {
-      if (!response.ok) throw new Error('Catalog unavailable');
-      return response.json();
-    }),
-  ])
-    .then(([apiRewards, artwork]) => {
-      if (signal.aborted) return;
-      const apiById = new Map(
-        (Array.isArray(apiRewards) ? apiRewards : [])
-          .filter((reward) => reward && typeof reward.id === 'string')
-          .map((reward) => [reward.id, reward])
-      );
-      const entries = Object.entries(artwork)
-        .filter(([id, local]) => apiById.has(id) && !local.profileOnly)
-        .map(([id, local]) => ({ ...apiById.get(id), local }))
-        .reverse()
-        .slice(0, 5);
-      rewards.querySelector('[data-home-rewards]').innerHTML =
-        entries
-          .map((reward) => {
-            const local = reward.local;
-            return `<a class="home-reward" href="?all"><img src="${escapeHtml(proxiedImageUrl(local.image || '/img/unknown_item.png'))}" width="52" height="52" alt="" loading="lazy"><span><strong>${escapeHtml(reward.displayName || local.label || reward.id)}</strong><small>${escapeHtml(reward.category || local.category || 'Reward')}</small></span></a>`;
-          })
-          .join('') ||
-        '<p class="home-empty">Explore the reward collection for all available rewards.</p>';
-    })
-    .catch(() => {
-      if (!signal.aborted)
+  const loadNewRewards = () => {
+    if (signal.aborted) return;
+    rewards.querySelector('[data-home-rewards-loading]').hidden = true;
+    rewards.querySelector('[data-home-new-rewards]').hidden = false;
+    rewards.querySelector('[data-home-rewards]').innerHTML =
+      '<p class="home-empty">Loading rewards...</p>';
+    return Promise.all([
+      fetch('/api/sets?source=rewards', { signal }).then((response) => {
+        if (!response.ok) throw new Error('Rewards API unavailable');
+        return response.json();
+      }),
+      fetch('/data/set-art.json', { signal }).then((response) => {
+        if (!response.ok) throw new Error('Catalog unavailable');
+        return response.json();
+      }),
+    ])
+      .then(([apiRewards, artwork]) => {
+        if (signal.aborted) return;
+        const apiById = new Map(
+          (Array.isArray(apiRewards) ? apiRewards : [])
+            .filter((reward) => reward && typeof reward.id === 'string')
+            .map((reward) => [reward.id, reward])
+        );
+        const entries = Object.entries(artwork)
+          .filter(([id, local]) => apiById.has(id) && !local.profileOnly)
+          .map(([id, local]) => ({ ...apiById.get(id), local }))
+          .reverse()
+          .slice(0, 5);
         rewards.querySelector('[data-home-rewards]').innerHTML =
-          '<p class="home-empty">Rewards are unavailable right now.</p>';
-    });
+          entries
+            .map((reward) => {
+              const local = reward.local;
+              return `<a class="home-reward" href="?all"><img src="${escapeHtml(proxiedImageUrl(local.image || '/img/unknown_item.png'))}" width="52" height="52" alt="" loading="lazy"><span><strong>${escapeHtml(reward.displayName || local.label || reward.id)}</strong><small>${escapeHtml(reward.category || local.category || 'Reward')}</small></span></a>`;
+            })
+            .join('') ||
+          '<p class="home-empty">Explore the reward collection for all available rewards.</p>';
+      })
+      .catch(() => {
+        if (!signal.aborted)
+          rewards.querySelector('[data-home-rewards]').innerHTML =
+            '<p class="home-empty">Rewards are unavailable right now.</p>';
+      });
+  };
   void fetchCodesData()
     .then((codes) => {
       if (signal.aborted) return;
       const active = codes.filter((code) => code.code && !isCodeExpired(code.expires));
-      if (!active.length) return;
+      if (!active.length) return loadNewRewards();
+      rewards.querySelector('[data-home-rewards-loading]').hidden = true;
       const section = rewards.querySelector('[data-home-codes]');
       section.hidden = false;
       section.innerHTML = `<header class="home-sidebar__header"><h2>Available codes to redeem</h2></header>${active.map(renderHomeCodeReward).join('')}<a class="home-text-link" href="?codes">View all codes &rarr;</a>`;
@@ -125,7 +133,7 @@ export function showHomeDashboard() {
         statusSelector: '[data-home-redeem-status]',
       });
     })
-    .catch(() => {});
+    .catch(() => loadNewRewards());
 }
 
 export function bindHomeCodeHandlers(section, signal) {

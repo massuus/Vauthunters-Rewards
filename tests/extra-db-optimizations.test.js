@@ -140,12 +140,18 @@ test(
       );
 
       const insert = database.prepare(`INSERT INTO leaderboard_players
-      (player_uuid, player_name, sets_unlocked, created_at, updated_at) VALUES (?, ?, ?, '', '')`);
-      for (let i = 0; i < 9000; i++) insert.run(`id${i}`, `Player${i}`, Math.floor(i / 17));
+      (player_uuid, player_name, sets_unlocked, created_at, updated_at) VALUES (?, ?, ?, '', ?)`);
+      for (let i = 0; i < 9000; i++)
+        insert.run(
+          `id${i}`,
+          `Player${i}`,
+          Math.floor(i / 17),
+          `2026-09-${String(1 + (i % 9)).padStart(2, '0')}`
+        );
       const expected = database
         .prepare(
           `SELECT player_uuid, RANK() OVER (ORDER BY sets_unlocked DESC) AS rank
-      FROM leaderboard_players WHERE sets_unlocked > 0 ORDER BY sets_unlocked DESC, updated_at DESC,
+      FROM leaderboard_players WHERE sets_unlocked > 0 ORDER BY sets_unlocked DESC, updated_at ASC,
       player_name COLLATE NOCASE ASC, player_uuid ASC`
         )
         .all();

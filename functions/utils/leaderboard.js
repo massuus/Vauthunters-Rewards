@@ -433,7 +433,7 @@ export async function getLeaderboardPage(
           WITH page AS MATERIALIZED (
             SELECT * FROM leaderboard_players
             WHERE sets_unlocked > 0 AND LOWER(player_name) NOT IN (${LEGEND_NAMES_SQL})
-            ORDER BY sets_unlocked DESC, updated_at DESC,
+            ORDER BY sets_unlocked DESC, updated_at ASC,
               player_name COLLATE NOCASE ASC, player_uuid ASC
             LIMIT ?1 OFFSET ?2
           )
@@ -446,7 +446,7 @@ export async function getLeaderboardPage(
               ELSE ?2 + RANK() OVER (ORDER BY player.sets_unlocked DESC)
             END AS rank
           FROM page AS player
-          ORDER BY player.sets_unlocked DESC, player.updated_at DESC,
+          ORDER BY player.sets_unlocked DESC, player.updated_at ASC,
             player.player_name COLLATE NOCASE ASC, player.player_uuid ASC
         `
       )

@@ -281,8 +281,14 @@ test(
       insert.run(row.twitch_name, row.player_name, row.alias, row.season_level, row.vaults_joined);
     }
     const unlockInsert = database.prepare(`INSERT INTO leaderboard_players
-    (player_uuid,player_name,sets_unlocked,updated_at,created_at) VALUES (?,?,?,'2026-09-11','2026-09-11')`);
-    for (let i = 0; i < 3000; i++) unlockInsert.run(`uuid${i}`, `Player${i}`, Math.floor(i / 17));
+    (player_uuid,player_name,sets_unlocked,updated_at,created_at) VALUES (?,?,?,?,'2026-09-01')`);
+    for (let i = 0; i < 3000; i++)
+      unlockInsert.run(
+        `uuid${i}`,
+        `Player${i}`,
+        Math.floor(i / 17),
+        `2026-09-${String(1 + (i % 9)).padStart(2, '0')}`
+      );
     let revisionReads = 0;
     let fullExports = 0;
     const env = {
@@ -338,7 +344,7 @@ test(
       const expected = database
         .prepare(
           `SELECT player_uuid, RANK() OVER (ORDER BY sets_unlocked DESC) AS rank
-      FROM leaderboard_players WHERE sets_unlocked > 0 ORDER BY sets_unlocked DESC, updated_at DESC,
+      FROM leaderboard_players WHERE sets_unlocked > 0 ORDER BY sets_unlocked DESC, updated_at ASC,
       player_name COLLATE NOCASE, player_uuid`
         )
         .all();
@@ -372,6 +378,16 @@ test(
         (await publishSnapshots(env)).changed,
         true,
         'an unchanged database must still upgrade snapshots without the profile fast path'
+      );
+      const oldOrder = JSON.parse(
+        env.LEADERBOARD_SNAPSHOTS.entries.get(SNAPSHOT_MANIFEST_KEY).body
+      );
+      delete oldOrder.unlockOrderVersion;
+      await env.LEADERBOARD_SNAPSHOTS.put(SNAPSHOT_MANIFEST_KEY, JSON.stringify(oldOrder));
+      assert.equal(
+        (await publishSnapshots(env)).changed,
+        true,
+        'old tie-order snapshots rebuild even when no player data changed'
       );
       const previousStats = JSON.parse(
         env.LEADERBOARD_SNAPSHOTS.entries.get(SNAPSHOT_MANIFEST_KEY).body
@@ -621,4 +637,29 @@ test('legacy snapshots exclude memorial players across chunks, ties, and focused
   assert.equal(memorial.focusPlayer, null);
   assert.equal(memorial.players[0].rank, 1);
   assert.equal(memorial.players[0].playerNickname, 'Player1');
+});
+
+test('tied unlock scores show oldest updates first while keeping shared ranks and name fallback', async () => {
+  const rows = [
+    { player_uuid: 'new', player_name: 'Alpha', sets_unlocked: 10, updated_at: '2026-12-20' },
+    { player_uuid: 'old-z', player_name: 'Zulu', sets_unlocked: 10, updated_at: '2026-12-01' },
+    { player_uuid: 'old-a', player_name: 'alpha', sets_unlocked: 10, updated_at: '2026-12-01' },
+    { player_uuid: 'lower', player_name: 'Lower', sets_unlocked: 9, updated_at: '2026-01-01' },
+  ];
+  const env = { LEADERBOARD_SNAPSHOTS: await seedBucket(buildSnapshot(rows, [], 1)) };
+  const page = await getSnapshotLeaderboardPage(
+    env,
+    { limit: 5 },
+    'setsUnlocked',
+    'https://example.test'
+  );
+  assert.deepEqual(
+    page.players.map((player) => [player.playerUUID, player.rank]),
+    [
+      ['old-a', 1],
+      ['old-z', 1],
+      ['new', 1],
+      ['lower', 4],
+    ]
+  );
 });

@@ -274,13 +274,10 @@
     font-size: 0.75rem;
     line-height: 1.7;
   }
-  .home-sidebar--rewards > .home-button {
+  [data-home-new-rewards] > .home-button {
     margin-top: 1rem;
   }
   [data-home-codes] {
-    margin-bottom: 1.5rem;
-    padding-bottom: 1rem;
-    border-bottom: 1px solid #63502e;
     font-size: 0.8rem;
   }
 }

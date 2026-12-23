@@ -100,7 +100,7 @@ export function buildSnapshot(unlockRows, companionRows, revision, now = new Dat
       'setsUnlocked',
       (a, b) =>
         b.setsUnlocked - a.setsUnlocked ||
-        compareText(b.updatedAt, a.updatedAt) ||
+        compareText(a.updatedAt, b.updatedAt) ||
         compareText(a.playerNickname, b.playerNickname, true) ||
         compareText(a.playerUUID, b.playerUUID)
     )
@@ -197,6 +197,7 @@ export function buildSnapshot(unlockRows, companionRows, revision, now = new Dat
     statsVersion: 4,
     profileVersion: 1,
     unlockEligibilityVersion: 3,
+    unlockOrderVersion: 1,
   };
   const objects = [{ key: manifest.searchKey, data: buildSearchIndex(unlockRows, companionRows) }];
   objects.push({
@@ -285,6 +286,7 @@ export async function publishSnapshots(env) {
     previous.statsVersion === 4 &&
     previous.profileVersion === 1 &&
     previous.unlockEligibilityVersion === 3 &&
+    previous.unlockOrderVersion === 1 &&
     previous.boards?.combinedLevel &&
     previous.revision === current.revision
   ) {

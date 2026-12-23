@@ -120,3 +120,66 @@ test('home reward cards offer redemption without reveal or manual code controls'
     /Show code|Copy &amp; redeem|Redeem code|data-home-reveal-code|data-home-code-value|data-home-code-actions/
   );
 });
+
+test('home sidebar chooses active codes or new rewards, without fetching both lists', async () => {
+  const source = await readFile(
+    new URL('../public/js/components/home-dashboard.js', import.meta.url),
+    'utf8'
+  );
+  for (const scenario of ['active', 'expired', 'empty', 'unavailable']) {
+    const nodes = Object.fromEntries(
+      [
+        'data-home-rewards-loading',
+        'data-home-codes',
+        'data-home-new-rewards',
+        'data-home-rewards',
+      ].map((key) => [`[${key}]`, { hidden: key !== 'data-home-rewards-loading', innerHTML: '' }])
+    );
+    const panel = { setAttribute() {}, querySelector: (selector) => nodes[selector] };
+    const requests = [];
+    const context = vm.createContext({
+      AbortController,
+      document: {
+        hidden: true,
+        body: { classList: { add() {}, remove() {} } },
+        querySelectorAll: () => [],
+        querySelector: () => ({ append() {} }),
+        createElement: () => panel,
+      },
+      clearInterval() {},
+      setInterval() {},
+      fetchCodesData: async () => {
+        if (scenario === 'unavailable') throw new Error('Offline');
+        return scenario === 'empty'
+          ? []
+          : [{ code: 'test-code', name: 'Code reward', expires: scenario }];
+      },
+      isCodeExpired: (expiry) => expiry === 'expired',
+      bindCodeRedeemHandlers() {},
+      showLoginRedemptionResult() {},
+      escapeHtml: (value) => value,
+      proxiedImageUrl: (value) => value,
+      fetch: async (url) => {
+        requests.push(url);
+        return Response.json(
+          url.startsWith('/api/sets')
+            ? [{ id: 'new', displayName: 'New reward' }]
+            : { new: { image: 'new.png' } }
+        );
+      },
+    });
+    vm.runInContext(source.replace(/^import[\s\S]*?;\s*/gm, '').replaceAll('export ', ''), context);
+    context.showHomeDashboard();
+    await new Promise((resolve) => setImmediate(resolve));
+    const codesVisible = !nodes['[data-home-codes]'].hidden;
+    const newRewardsVisible = !nodes['[data-home-new-rewards]'].hidden;
+    assert.equal(codesVisible, scenario === 'active', scenario);
+    assert.equal(newRewardsVisible, scenario !== 'active', scenario);
+    assert.equal(nodes['[data-home-rewards-loading]'].hidden, true);
+    assert.equal(requests.length, scenario === 'active' ? 0 : 2);
+    assert.match(
+      nodes[scenario === 'active' ? '[data-home-codes]' : '[data-home-rewards]'].innerHTML,
+      scenario === 'active' ? /Available codes to redeem/ : /New reward/
+    );
+  }
+});

@@ -150,6 +150,12 @@ the last view or identical import. Armory sync reports unchanged records separat
 
 ### Leaderboard snapshots
 
+Unlocked-set ties share the same rank and display the oldest `updated_at` first,
+then username (ignoring case), then UUID. Apply migration
+`0013_unlock_oldest_first_index.sql` to align the page index with this ordering.
+Deploy both Pages Functions and the snapshot Worker; the publisher rebuilds older
+snapshots on its next tick even if no player data changed.
+
 Production public leaderboard pages use the private `LEADERBOARD_SNAPSHOTS` R2 binding.
 They read a small manifest and the required 250-player chunk(s), with shared edge caching.
 Target-player lookups use a saved name-to-position index and keep the actual player visible
