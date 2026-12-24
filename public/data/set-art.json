@@ -807,5 +807,14 @@
     "descriptionObtained": "You unlocked the Christmas 2026 Phoenix Pet (Dragon variant) by redeeming MayaIcefire-B6C8.",
     "descriptionLocked": "Redeem MayaIcefire-B6C8 to unlock the Christmas 2026 Phoenix Pet (Dragon variant). Available until 25 December 2026.",
     "category": "Christmas 2026"
+  },
+  "christmas_2026_jelly_bean_crown": {
+    "label": "Christmas 2026 Jelly Bean Crown",
+    "image": "/img/jelly-bean-crown.png",
+    "alt": "Christmas 2026 Jelly Bean Crown icon",
+    "obtainable": true,
+    "descriptionObtained": "You unlocked the Christmas 2026 Jelly Bean Crown by redeeming Hellfirem4ge-S53X.",
+    "descriptionLocked": "Redeem Hellfirem4ge-S53X to unlock the Christmas 2026 Jelly Bean Crown. Available until 31 December 2026.",
+    "category": "Christmas 2026"
   }
 }
