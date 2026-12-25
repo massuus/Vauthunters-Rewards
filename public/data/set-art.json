@@ -816,5 +816,14 @@
     "descriptionObtained": "You unlocked the Christmas 2026 Jelly Bean Crown by redeeming Hellfirem4ge-S53X.",
     "descriptionLocked": "Redeem Hellfirem4ge-S53X to unlock the Christmas 2026 Jelly Bean Crown. Available until 31 December 2026.",
     "category": "Christmas 2026"
+  },
+  "festive_stash": {
+    "label": "Festive Stash (2026)",
+    "image": "/img/festive-stash.png",
+    "alt": "Festive Stash (2026) icon",
+    "obtainable": true,
+    "descriptionObtained": "You unlocked the Festive Stash (2026) by redeeming HAVE-A-VAULTMAS-26.",
+    "descriptionLocked": "Redeem HAVE-A-VAULTMAS-26 to unlock the Festive Stash (2026). Available until 25 December 2026.",
+    "category": "Christmas 2026"
   }
 }

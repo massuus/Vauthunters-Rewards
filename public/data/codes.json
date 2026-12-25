@@ -1,5 +1,16 @@
 [
   {
+    "id": "festive_stash",
+    "name": "Festive Stash (2026)",
+    "description": "Unlock the Festive Stash (2026) with the official Christmas gift code. Available on 25 December 2026 only.",
+    "code": "HAVE-A-VAULTMAS-26",
+    "images": [
+      "/img/festive-stash.png"
+    ],
+    "expires": "25-12-2026",
+    "updatedAt": "2026-12-25T00:00:00Z"
+  },
+  {
     "id": "christmas_2026_jelly_bean_crown",
     "name": "Christmas 2026 Jelly Bean Crown",
     "description": "Unlock the Christmas 2026 Jelly Bean Crown with Hellfirem4ge's reward code. Available for seven days, until 31 December 2026.",
