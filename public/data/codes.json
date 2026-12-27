@@ -2,12 +2,12 @@
   {
     "id": "festive_stash",
     "name": "Festive Stash (2026)",
-    "description": "Unlock the Festive Stash (2026) with the official Christmas gift code. Available on 25 December 2026 only.",
+    "description": "Unlock the Festive Stash (2026) with the official Christmas gift code. Available until 31 December 2026.",
     "code": "HAVE-A-VAULTMAS-26",
     "images": [
       "/img/festive-stash.png"
     ],
-    "expires": "25-12-2026",
+    "expires": "31-12-2026",
     "updatedAt": "2026-12-25T00:00:00Z"
   },
   {
