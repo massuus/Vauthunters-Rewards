@@ -58,6 +58,7 @@ export async function onRequest({ request, env }) {
         description: item?.description,
         unavailable: item?.unavailable,
         category: item?.category,
+        rewardPaths: rewardPaths(item?.sets),
         ...(shopLoaded
           ? {
               cost: item?.cost,
@@ -88,6 +89,21 @@ export async function onRequest({ request, env }) {
       status
     );
   }
+}
+
+function rewardPaths(sets) {
+  if (!sets || typeof sets !== 'object' || Array.isArray(sets)) return [];
+  return [
+    ...new Set(
+      Object.values(sets).flatMap((items) =>
+        Array.isArray(items)
+          ? items.filter(
+              (path) => typeof path === 'string' && /^[a-z0-9_.-]+:[a-z0-9_./-]+$/.test(path)
+            )
+          : []
+      )
+    ),
+  ];
 }
 
 function json(body, status = 200, headers = {}) {

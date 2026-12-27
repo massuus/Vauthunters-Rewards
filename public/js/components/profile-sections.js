@@ -7,6 +7,7 @@ import {
   formatLabel,
 } from '../features/reward-utils.js';
 import { getSetArtStore } from '../features/set-art.js';
+import { buildIndividualRewardArtIndex } from '../features/individual-reward-art.js';
 import {
   renderIndividualRewardModelPreview,
   renderRewardModelPreview,
@@ -85,7 +86,13 @@ function individualRewardDetails(rawItem) {
   return { name, path: normalizedPath || raw };
 }
 
-function renderIndividualRewards(rewards) {
+function renderIndividualArtwork(image, name) {
+  const source = image || UNKNOWN_ITEM_IMAGE;
+  const fallbackClass = source === UNKNOWN_ITEM_IMAGE ? ' pixelated-image' : '';
+  return `<img class="set-card__media-img is-active${fallbackClass}" src="${escapeHtml(proxiedImageUrl(source))}" alt="${escapeHtml(name)}" loading="lazy" decoding="async" fetchpriority="low" width="56" height="56" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='${UNKNOWN_ITEM_IMAGE}'">`;
+}
+
+function renderIndividualRewards(rewards, artIndex) {
   return Object.entries(rewards || {})
     .map(([category, items]) => {
       const entries = Array.isArray(items) ? items : [];
@@ -97,10 +104,12 @@ function renderIndividualRewards(rewards) {
       const cards = entries
         .map((item) => {
           const { name, path } = individualRewardDetails(item);
-          const modelPreview = renderIndividualRewardModelPreview(path);
+          const media =
+            renderIndividualRewardModelPreview(path) ||
+            renderIndividualArtwork(artIndex.get(path), name);
           return `
             <article class="set-card set-card--individual" tabindex="0" data-set-key="${escapeHtml(path)}">
-              ${modelPreview ? `<div class="set-card__media">${modelPreview}</div>` : ''}
+              <div class="set-card__media">${media}</div>
               <div class="set-card__content">
                 <span class="set-card__name">${escapeHtml(name)}</span>
                 <p class="set-card__description"><code>${escapeHtml(path)}</code></p>
@@ -145,7 +154,7 @@ export function renderSetsSection(sets, setsHelpTemplate, newSetKeys = new Set()
       ${setsHelpTemplate}
       ${hasSets ? `<div class='sets-grid' id='profile-unlocked-rewards'>${setsContent}</div>` : `<p class='muted'>No sets recorded yet.</p>`}
       <div class="sets-grid hidden" data-individual-rewards data-reward-count="${individualRewardCount}">
-        ${individualRewardCount ? renderIndividualRewards(rewards) : '<p class="muted">No individual rewards recorded.</p>'}
+        ${individualRewardCount ? renderIndividualRewards(rewards, buildIndividualRewardArtIndex(setArtStore)) : '<p class="muted">No individual rewards recorded.</p>'}
       </div>
       <div class='rewards-cta-container' style="display: none;">
         <p class='rewards-cta'>

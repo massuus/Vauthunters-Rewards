@@ -21,7 +21,7 @@ These files are included in production builds. The app spec does not cover authe
 ## Features
 
 - **Username Search**: Resolves Mojang UUIDs and fetches Vault Hunters rewards and Patreon tiers.
-- **Set Art & Details**: Set images and descriptions from the wiki when available (`public/data/set-art.json`); expanded reward cards support multiple images per set.
+- **Set Art & Details**: Set images and descriptions from the wiki when available (`public/data/set-art.json`); expanded reward cards support multiple images per set. Individual cards prefer 3D previews and fall back to set artwork for exact single-item reward paths; multi-item sets can define `individualImages` by resource path.
 - **Extra Info Panel**: Two‑column table (Name, Path) for individual rewards with sensible path mapping (e.g., `the_vault:gear/armor/<set>/<piece>` or `the_vault:gear/<type>/<name>`).
 - **Responsive Design**: Long paths wrap on mobile; panels scroll horizontally as a safety net.
 - **Recent Searches**: Clickable head+name chips for the last 4 players you've looked up, persisted in localStorage.

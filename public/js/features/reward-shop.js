@@ -31,6 +31,9 @@ export function mergeApiSets(localSets, apiSets) {
       label: item.displayName,
       description: item.description || undefined,
       obtainable: typeof item.unavailable === 'boolean' ? !item.unavailable : undefined,
+      ...(Array.isArray(item.rewardPaths) && item.rewardPaths.length
+        ? { rewardPaths: item.rewardPaths }
+        : {}),
       ...local,
       ...(local?.categoryOverride !== true && typeof item.category === 'string' && item.category
         ? { category: item.category }
